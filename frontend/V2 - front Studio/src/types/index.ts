@@ -88,9 +88,12 @@ export type ScreenView = 'terminal' | 'account';
 export interface AuthUser {
   email: string;
   name: string;
-  role: 'user' | 'admin';
+  /** 'pending': inscrição aguardando aprovação de um administrador */
+  role: 'pending' | 'user' | 'admin';
   isActive: boolean;
   googleLinked: boolean;
+  /** Tem ao menos um livro liberado (PDF validado ou liberação do admin) */
+  bookUnlocked: boolean;
   createdAt: string;
   lastLoginAt: string | null;
 }

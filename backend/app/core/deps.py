@@ -31,7 +31,7 @@ def get_current_user(request: Request) -> CurrentUser:
         raise UnauthorizedError("Sessão expirada. Faça login novamente.")
 
     user = user_repository.get(session["user_email"])
-    if user is None or not user["is_active"]:
+    if user is None or not user["is_active"] or user["role"] == "pending":
         auth_repository.delete_session(token_hash)
         raise UnauthorizedError("Sessão inválida. Faça login novamente.")
     if not auth_controller.is_allowed(user["email"], user["role"]):

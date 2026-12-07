@@ -78,6 +78,7 @@ const AdminUsersPanel: React.FC<{ currentEmail: string }> = ({ currentEmail }) =
               <th className="py-2 pr-3">Usuário</th>
               <th className="py-2 pr-3">Acesso</th>
               <th className="py-2 pr-3">Login</th>
+              <th className="py-2 pr-3">Liberar Livro</th>
               <th className="py-2 pr-3">Último acesso</th>
               <th className="py-2 text-right">Ações</th>
             </tr>
@@ -99,15 +100,29 @@ const AdminUsersPanel: React.FC<{ currentEmail: string }> = ({ currentEmail }) =
                       onChange={(e) =>
                         run(u.email, () =>
                           adminApiService
-                            .updateUser(u.email, { role: e.target.value as AuthUser['role'] })
-                            .then(() => `Perfil de ${u.email} atualizado.`)
+                            .updateUser(u.email, { role: e.target.value as 'user' | 'admin' })
+                            .then(() =>
+                              u.role === 'pending'
+                                ? `Inscrição de ${u.email} aprovada.`
+                                : `Perfil de ${u.email} atualizado.`
+                            )
                         )
                       }
                       className="bg-[#13131F] border border-[#34344E] rounded px-2 py-1 font-mono text-[11px] text-[#F0EEF8] disabled:opacity-50"
                     >
+                      {u.role === 'pending' && (
+                        <option value="pending" disabled>
+                          Pendente
+                        </option>
+                      )}
                       <option value="user">Usuário</option>
                       <option value="admin">Admin</option>
                     </select>
+                    {u.role === 'pending' && (
+                      <span className="ml-2 text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                        Aguardando aprovação
+                      </span>
+                    )}
                     {!u.isActive && (
                       <span className="ml-2 text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-red-500/15 text-red-300 border border-red-500/30">
                         Inativo
@@ -116,6 +131,36 @@ const AdminUsersPanel: React.FC<{ currentEmail: string }> = ({ currentEmail }) =
                   </td>
                   <td className="py-2.5 pr-3 font-mono text-[10px] text-[#8B87A8]">
                     {u.googleLinked ? 'google' : 'pendente (1º login)'}
+                  </td>
+                  <td className="py-2.5 pr-3">
+                    <ToggleSwitch
+                      checked={u.bookUnlocked}
+                      disabled={busy}
+                      onToggle={() => {
+                        if (
+                          u.bookUnlocked &&
+                          !window.confirm(
+                            `Remover os livros liberados de ${u.email}? Para voltar a perguntar, será preciso enviar o PDF de novo.`
+                          )
+                        )
+                          return;
+                        run(u.email, () =>
+                          adminApiService
+                            .setBookAccess(u.email, !u.bookUnlocked)
+                            .then(() =>
+                              u.bookUnlocked
+                                ? `${u.email} precisará enviar o livro de novo.`
+                                : `Livros liberados para ${u.email}.`
+                            )
+                        );
+                      }}
+                      label={u.bookUnlocked ? 'Liberado' : 'Bloqueado'}
+                      title={
+                        u.bookUnlocked
+                          ? 'Remover acesso: o usuário terá de enviar o PDF do livro de novo'
+                          : 'Liberar as perguntas sem o envio do PDF do livro'
+                      }
+                    />
                   </td>
                   <td className="py-2.5 pr-3 font-mono text-[10px] text-[#8B87A8]">
                     {formatDate(u.lastLoginAt)}

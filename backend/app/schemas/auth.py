@@ -17,6 +17,12 @@ class GoogleLoginPayload(CamelModel):
     remember: bool = False
 
 
+class SignupPayload(CamelModel):
+    """Inscrição pela tela de login: fica com papel 'pending' até um admin aprovar."""
+    name: str = Field(..., min_length=1, max_length=80)
+    email: str = Field(..., min_length=3, max_length=254)
+
+
 class UpdateProfilePayload(CamelModel):
     name: str = Field(..., min_length=1, max_length=80)
 
@@ -24,9 +30,10 @@ class UpdateProfilePayload(CamelModel):
 class UserOut(CamelModel):
     email: str
     name: str
-    role: Literal["user", "admin"]
+    role: Literal["pending", "user", "admin"]
     is_active: bool
     google_linked: bool
+    book_unlocked: bool = False  # tem ao menos um livro liberado (PDF validado ou liberação do admin)
     created_at: str
     last_login_at: str | None
 
@@ -38,6 +45,10 @@ class MessageOut(CamelModel):
 class AdminUserUpdate(CamelModel):
     role: Literal["user", "admin"] | None = None
     is_active: bool | None = None
+
+
+class BookAccessPayload(CamelModel):
+    unlocked: bool
 
 
 class AllowedEmailOut(CamelModel):

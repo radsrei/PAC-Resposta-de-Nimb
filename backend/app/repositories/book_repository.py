@@ -36,6 +36,25 @@ def has_access(user_email: str, book_id: str) -> bool:
     return row is not None
 
 
+def has_any_access(user_email: str) -> bool:
+    with get_connection() as conn:
+        row = conn.execute("SELECT 1 FROM book_access WHERE user_email = ? LIMIT 1", (user_email,)).fetchone()
+    return row is not None
+
+
+def users_with_access() -> set[str]:
+    with get_connection() as conn:
+        rows = conn.execute("SELECT DISTINCT user_email FROM book_access").fetchall()
+    return {r["user_email"] for r in rows}
+
+
+def revoke_all(user_email: str) -> int:
+    """Remove os livros liberados: o usuário precisa enviar o PDF de novo."""
+    with get_connection() as conn:
+        cur = conn.execute("DELETE FROM book_access WHERE user_email = ?", (user_email,))
+    return cur.rowcount
+
+
 def log_attempt(
     user_email: str,
     book_id: str | None,

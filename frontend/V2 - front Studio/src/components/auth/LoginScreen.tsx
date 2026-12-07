@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { AuthConfig, AuthUser } from '../../types';
 import { authApiService } from '../../services/authApi';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import { SignupModal } from './SignupModal';
 
 interface LoginScreenProps {
   config: AuthConfig | null;
@@ -13,6 +14,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ config, onAuthenticate
   const [remember, setRemember] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [signupOpen, setSignupOpen] = useState(false);
+  const closeSignup = useCallback(() => setSignupOpen(false), []);
 
   const handleGoogle = async (credential: string) => {
     setBusy(true);
@@ -128,6 +131,23 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ config, onAuthenticate
           </div>
         </div>
       </div>
+
+      {/* Inscrição: abre o pop-up com nome e e-mail Google */}
+      <button
+        type="button"
+        onClick={() => setSignupOpen(true)}
+        className="fixed bottom-4 right-4 z-40 w-28 h-28 md:w-36 md:h-36 cursor-pointer transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#43e090] rounded-2xl"
+        title="Inscreva-se"
+        aria-label="Inscreva-se"
+      >
+        <img
+          src="/Inscreva-se.png"
+          alt="Inscreva-se"
+          className="w-full h-full object-contain drop-shadow-[0_0_16px_rgba(67,224,144,0.35)]"
+        />
+      </button>
+
+      <SignupModal isOpen={signupOpen} onClose={closeSignup} />
     </div>
   );
 };

@@ -2,7 +2,8 @@
 Persistência local em SQLite (biblioteca padrão, sem dependências extras).
 
 Tabelas:
-- users:                 contas de usuário (e-mail é a chave primária)
+- users:                 contas de usuário (e-mail é a chave primária). `role`:
+                         'pending' (inscrição aguardando aprovação), 'user' ou 'admin'
 - auth_sessions:         sessões de login (apenas o hash do token é salvo)
 - llm_connections:       conexões/credenciais de LLM (API key criptografada)
 - chat_sessions:         conversas de cada usuário ("Perguntas Anteriores")
@@ -29,7 +30,7 @@ CREATE TABLE IF NOT EXISTS users (
     email                TEXT PRIMARY KEY,
     name                 TEXT NOT NULL,
     google_sub           TEXT UNIQUE,
-    role                 TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
+    role                 TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('pending', 'user', 'admin')),
     is_active            INTEGER NOT NULL DEFAULT 1,
     last_login_at        TEXT,
     created_at           TEXT NOT NULL,
@@ -178,8 +179,50 @@ def _migrate(conn: sqlite3.Connection) -> None:
     conn.execute("DROP TABLE IF EXISTS password_reset_tokens")
 
 
+USERS_COLUMNS = (
+    "email", "name", "google_sub", "role", "is_active", "last_login_at", "created_at", "updated_at",
+)
+
+
+def _migrate_users_role() -> None:
+    """
+    Bancos antigos têm `CHECK (role IN ('user', 'admin'))` em `users`, sem o papel
+    'pending' das inscrições. O SQLite não altera CHECK: a tabela é recriada.
+
+    Roda numa conexão própria com as chaves estrangeiras DESLIGADAS: com elas
+    ligadas, o DROP da tabela antiga apagaria em cascata sessões e conversas.
+    As tabelas filhas referenciam `users` pelo nome, então continuam válidas
+    depois do RENAME. Colunas antigas sem uso (password_hash etc.) são descartadas.
+    """
+    conn = sqlite3.connect(settings.database_path, isolation_level=None)
+    try:
+        row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").fetchone()
+        if row is None or "'pending'" in row[0]:
+            return
+        old_columns = {r[1] for r in conn.execute("PRAGMA table_info(users)")}
+        columns = ", ".join(c for c in USERS_COLUMNS if c in old_columns)
+        create_new = SCHEMA.split("CREATE TABLE IF NOT EXISTS users (", 1)[1].split(");", 1)[0]
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute("BEGIN")
+        try:
+            conn.execute("DROP TABLE IF EXISTS users_new")
+            conn.execute(f"CREATE TABLE users_new ({create_new})")
+            conn.execute(f"INSERT INTO users_new ({columns}) SELECT {columns} FROM users")
+            conn.execute("DROP TABLE users")
+            conn.execute("ALTER TABLE users_new RENAME TO users")
+            if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                raise RuntimeError("Migração de users quebraria chaves estrangeiras.")
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+    finally:
+        conn.close()
+
+
 def init_db() -> None:
     settings.database_path.parent.mkdir(parents=True, exist_ok=True)
+    _migrate_users_role()
     with get_connection() as conn:
         conn.executescript(SCHEMA)
         _migrate(conn)
