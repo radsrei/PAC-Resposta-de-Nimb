@@ -52,11 +52,8 @@ class Settings:
     # Quantidade de mensagens anteriores da sessão enviadas como contexto
     history_limit: int = int(os.getenv("HISTORY_LIMIT", "10"))
 
-    # Níveis de caos (Baixo, Médio, Alto, Louco), ver app/services/chaos.py:
-    # limite (%) da regra de alucinação e voltas de revisão (harness) de cada nível
-    chaos_hallucination_chances: list[float] = field(
-        default_factory=lambda: [float(v) for v in _csv(os.getenv("CHAOS_HALLUCINATION_CHANCES", "5,15,30,50"))]
-    )
+    # Níveis de caos (Baixo, Médio, Alto, Louco): voltas de revisão (harness) de cada nível.
+    # As chances de alucinação são fixas em app/services/chaos.py (HALLUCINATION_CHANCES)
     chaos_harness_rounds: list[int] = field(
         default_factory=lambda: [int(v) for v in _csv(os.getenv("CHAOS_HARNESS_ROUNDS", "0,1,2,3"))]
     )

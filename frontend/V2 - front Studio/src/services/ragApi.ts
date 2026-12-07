@@ -46,6 +46,8 @@ export interface QueryRagResponse {
   chaosLabel?: string;
   harnessRounds?: number;
   hallucinated?: boolean;
+  chaosRounds?: number;
+  answerRule?: number;
   quote?: string | null;
   rollTable?: {
     title: string;
@@ -128,19 +130,19 @@ export const ragApiService = {
     if (!USE_MOCK) {
       return http.post<ChaosRoll>('/api/rag/roll', { prompt, chaosLevel });
     }
-    // Mesma regra do backend (app/services/chaos.py): (A x primo + B / C) % 42, parte decimal <= limite
-    const limits = [0.15, 0.5, 0.5, 0.75];
-    const primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97];
-    const prime = primes[Math.floor(Math.random() * primes.length)];
+    // Mesma regra do backend (app/services/chaos.py): (A x primo + B / 20) % 42, parte decimal < chance
+    const chances = [0.2, 0.45, 0.65, 0.85];
+    // A (palavras x primo) é inteiro e não muda a parte decimal: no mock basta B
+    void prompt;
     const now = new Date();
-    const words = prompt.trim().split(/\s+/).length * prime;
     const dateSum =
       now.getDate() + now.getMonth() + 1 + now.getFullYear() +
       now.getHours() + now.getMinutes() + now.getSeconds();
-    const result = (words + dateSum / (chaosLevel + 1)) % 42;
+    // Parte decimal exata, sem erro de ponto flutuante: (B mod 20) / 20
+    const decimal = (dateSum % 20) / 20;
     return {
       rollToken: 'mock',
-      hallucinated: result - Math.floor(result) <= limits[chaosLevel],
+      hallucinated: decimal < chances[chaosLevel],
       chaosLevel,
       chaosLabel: '',
     };

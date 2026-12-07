@@ -41,8 +41,10 @@ def ready(user_client, monkeypatch):
         calls["search"].append((book_ids, question))
         return [PASSAGE]
 
-    def fake_answer(connection, system, messages, level, hallucinate, is_refusal, question_started):
-        calls["answer"].append({"system": system, "messages": messages, "hallucinate": hallucinate})
+    def fake_answer(connection, system, messages, level, hallucinate, is_refusal, question_started,
+                    chaos_round=False):
+        calls["answer"].append({"system": system, "messages": messages, "hallucinate": hallucinate,
+                                "chaos_round": chaos_round})
         llm = LLMResult("Bola de Fogo causa 6d6 de dano de fogo (p. 190).", "deepseek", "deepseek-chat", 42)
         return chaos.ChaosResult(llm=llm, level=level, harness_rounds=0, hallucinated=hallucinate)
 
@@ -166,6 +168,7 @@ def test_regra_nimb_com_rolagem_valida(ready):
     response = ask(client, prompt=prompt, chaosLevel=1, useChaosRule=True, rollToken=roll["rollToken"])
     assert response.status_code == 200
     assert calls["answer"][0]["hallucinate"] is roll["hallucinated"]
+    assert calls["answer"][0]["chaos_round"] is True
 
 
 def test_rolagem_de_outra_pergunta_e_recusada(ready):
