@@ -6,6 +6,8 @@ export interface RagMetadata {
   similarity: string;
   chaosApplied: number;
   harnessRounds?: number;
+  chaosRounds?: number; // volta do caos (Regra Nimb ligada e Nimb alucinou)
+  answerRule?: number; // regra de resposta: 1 objetiva, 2 dúvida/cálculo, 3 cenário hipotético
   // Dados da LLM que gerou a resposta
   provider?: string;
   model?: string;

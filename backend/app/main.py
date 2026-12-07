@@ -34,8 +34,6 @@ async def lifespan(_: FastAPI):
     threading.Thread(target=treasure_store.prepare_all, name="treasure-prepare", daemon=True).start()
     if not settings.google_client_id:
         logger.info("GOOGLE_CLIENT_ID não definido: login com Google desativado.")
-    for warning in chaos.check_progression():
-        logger.warning(warning)
     yield
 
 

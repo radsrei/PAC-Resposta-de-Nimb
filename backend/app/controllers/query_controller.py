@@ -5,7 +5,8 @@ Fluxo de pergunta -> busca nos livros -> LLM -> resposta.
 2. Resolve a conexão LLM (a informada ou a ativa) e o histórico recente da sessão;
 3. Busca os trechos mais próximos; sem nenhum trecho relevante, a pergunta é recusada sem chamar a LLM;
 4. Monta o prompt de sistema (persona Nimb + escopo Tormenta20 + nível de caos + trechos) e chama a LLM;
-   o nível define as voltas de revisão (harness) e a chance de Nimb alucinar (services/chaos.py);
+   o nível define as voltas de revisão (harness) e a chance de Nimb alucinar; depois das revisões,
+   a avaliação da pergunta escolhe a regra de resposta 1, 2 ou 3 (services/chaos.py);
 5. Persiste pergunta, resposta e fontes na sessão e devolve o resultado.
 """
 
@@ -120,6 +121,7 @@ def ask(
         hallucinate=roll["hallucinated"],
         is_refusal=_is_refusal,
         question_started=question_started,
+        chaos_round=use_chaos_rule,  # Regra Nimb ligada: alucinação ganha a volta do caos
     )
     result = outcome.llm
     if _is_refusal(result.text):
@@ -146,6 +148,9 @@ def ask(
         "chaosLabel": level.label,
         "harnessRounds": outcome.harness_rounds,
         "hallucinated": outcome.hallucinated,
+        "chaosRounds": outcome.chaos_rounds,
+        "answerRule": outcome.answer_rule,
+        "hallucinationThemes": list(outcome.themes),
         "chaosRoll": roll,
         "bookTitle": source["book_title"],
         "page": source["page"],
@@ -167,6 +172,8 @@ def ask(
         "chaos_label": level.label,
         "harness_rounds": outcome.harness_rounds,
         "hallucinated": outcome.hallucinated,
+        "chaos_rounds": outcome.chaos_rounds,
+        "answer_rule": outcome.answer_rule,
         **source,
         "sources": sources,
     }

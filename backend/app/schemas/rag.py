@@ -26,7 +26,7 @@ class QueryRagPayload(CamelModel):
     prompt: str = Field(..., min_length=1, max_length=4000)
     chaos_level: int = Field(..., ge=0, le=3)  # 0 Baixo, 1 Médio, 2 Alto, 3 Louco
     # Regra Nimb ligada: decide pela regra, com o token de POST /api/rag/roll.
-    # Desligada: decide depois da busca, pela chance do nível no .env.
+    # Desligada: decide depois da busca, pela chance fixa do nível.
     use_chaos_rule: bool
     roll_token: str | None = None
     book_ids: list[str] | None = None  # só restringe a busca aos livros já liberados
@@ -52,7 +52,9 @@ class QueryRagResponse(CamelModel):
     chaos_applied: int
     chaos_label: str
     harness_rounds: int  # voltas de revisão executadas
-    hallucinated: bool   # Nimb alterou a resposta de propósito
+    hallucinated: bool   # Nimb envolveu a resposta numa alucinação de propósito
+    chaos_rounds: int = 0  # voltas do caos executadas (Regra Nimb ligada e alucinou)
+    answer_rule: int = 1  # regra de resposta: 1 objetiva, 2 dúvida/cálculo, 3 cenário hipotético
     quote: str | None = None
     roll_table: RollTable | None = None
     sources: list[SourceOut] = []
