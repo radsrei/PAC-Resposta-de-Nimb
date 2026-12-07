@@ -10,6 +10,7 @@ interface ToggleSwitchProps {
   title?: string;
   /** Classes do texto; o topo esconde o texto em telas pequenas ('hidden sm:inline'). */
   labelClassName?: string;
+  disabled?: boolean;
 }
 
 export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
@@ -18,6 +19,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
   label,
   title,
   labelClassName = '',
+  disabled = false,
 }) => (
   <button
     type="button"
@@ -25,8 +27,9 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
     aria-checked={checked}
     aria-label={label}
     onClick={onToggle}
+    disabled={disabled}
     title={title}
-    className={`flex items-center gap-1.5 text-[10px] font-mono uppercase px-2 py-0.5 rounded-full border transition-colors cursor-pointer ${
+    className={`flex items-center gap-1.5 text-[10px] font-mono uppercase px-2 py-0.5 rounded-full border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
       checked
         ? 'bg-[#FF8A00]/15 text-[#FFB547] border-[#FF8A00]/50'
         : 'bg-[#222236] text-[#8B87A8] border-[#34344E] hover:text-[#F0EEF8]'

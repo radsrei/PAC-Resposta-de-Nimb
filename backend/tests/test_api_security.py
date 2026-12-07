@@ -25,6 +25,7 @@ PUBLIC_ROUTES = {
     ("GET", "/api/health"),
     ("GET", "/api/auth/config"),
     ("POST", "/api/auth/google"),
+    ("POST", "/api/auth/signup"),  # inscrição: só cria conta pendente, sem sessão
     ("POST", "/api/auth/logout"),
 }
 
