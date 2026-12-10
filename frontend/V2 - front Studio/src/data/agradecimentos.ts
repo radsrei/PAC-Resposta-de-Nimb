@@ -13,7 +13,7 @@ export const ACKNOWLEDGMENTS_INTRO =
 
 export const ACKNOWLEDGMENTS: AcknowledgmentSection[] = [
   {
-    title: 'Equipe do Desenvolvimento',
+    title: 'Equipe de Desenvolvimento',
     subtitle: 'Desenvolvimento, pesquisa e documentação',
     names: ['Rafael dos Santos Pereira', 'Claude', 'Chat GPT', 'Gemini'],
   },
@@ -31,8 +31,19 @@ export const ACKNOWLEDGMENTS: AcknowledgmentSection[] = [
             'Bruno Pereira', 'Bruno Franzoli','Fernando', 'Ramires'],
   },
   {
-    title: 'Comunidade',
-    subtitle: 'Quem respondeu ao formulário e testou o sistema',
-    names: ['Nome da pessoa 1', 'Nome da pessoa 2'],
+    title: 'Beta Testers',
+    subtitle: 'Quem viu, julgou, reclamou e queimou Tibares e Tokens, mas no final ajudou muito',
+    names: ['Cenora','Remo','Ícaro','Maísa',
+            'João Sousa', 'Breno Almeida','Vinicius Zanatta'],
+  },
+  {
+    title: 'Minha Família',
+    subtitle: 'Quem me apoiou e me incentivou a continuar, mesmo cansado',
+    names: ['Francisco','Beatrícia','Lucas','Jasmine'],
+  },
+  {
+    title: 'Amigos queridos',
+    subtitle: 'Quem esteve presente de alguma maneira durante essa jornada',
+    names: [],
   },
 ];
