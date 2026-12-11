@@ -3,6 +3,7 @@ Administração de usuários e da lista de acesso (somente administradores).
 
 GET    /api/admin/users                          -> lista usuários
 PATCH  /api/admin/users/{email}                  -> altera papel / ativa / desativa
+PUT    /api/admin/users/{email}/book-access      -> libera os livros / exige novo envio do PDF
 DELETE /api/admin/users/{email}                  -> exclui a conta
 GET    /api/admin/allowed-emails                 -> lista de acesso
 POST   /api/admin/allowed-emails                 -> inclui e-mails na lista
@@ -13,7 +14,14 @@ from fastapi import APIRouter, Depends
 
 from app.controllers import user_controller
 from app.core.deps import CurrentUser, require_admin
-from app.schemas.auth import AdminUserUpdate, AllowlistAddPayload, AllowlistOut, MessageOut, UserOut
+from app.schemas.auth import (
+    AdminUserUpdate,
+    AllowlistAddPayload,
+    AllowlistOut,
+    BookAccessPayload,
+    MessageOut,
+    UserOut,
+)
 
 router = APIRouter(prefix="/api/admin/users", tags=["admin"])
 allowlist_router = APIRouter(prefix="/api/admin/allowed-emails", tags=["admin"])
@@ -27,6 +35,11 @@ def list_users(_: CurrentUser = Depends(require_admin)):
 @router.patch("/{email}", response_model=UserOut)
 def update_user(email: str, payload: AdminUserUpdate, admin: CurrentUser = Depends(require_admin)):
     return user_controller.update_user(admin, email, payload)
+
+
+@router.put("/{email}/book-access", response_model=UserOut)
+def set_book_access(email: str, payload: BookAccessPayload, admin: CurrentUser = Depends(require_admin)):
+    return user_controller.set_book_access(admin, email, payload.unlocked)
 
 
 @router.delete("/{email}", response_model=MessageOut)

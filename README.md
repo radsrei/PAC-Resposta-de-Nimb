@@ -13,7 +13,7 @@ Projeto de portfólio do curso de Engenharia de Software — Católica SC. Propo
 - **Validação do livro por PDF:** o usuário prova que tem o livro enviando o PDF; o arquivo é comparado com a impressão digital do catálogo, lido em memória e descartado. Só livros validados entram na busca.
 - **Busca híbrida nos livros:** embeddings `bge-m3` (ChromaDB) + palavras-chave (BM25), combinados por RRF.
 - **Respostas pelo DeepSeek**, com as fontes (livro, página, trecho).
-- **Medidor de Caos:** Nimb é o deus do caos; conforme o nível (Baixo, Médio, Alto, Louco), a resposta pode "alucinar" de propósito, sendo feito sistema de Harness para melhor acertividade.
+- **Medidor de Caos:** Nimb é o deus do caos; conforme o nível (Baixo, Médio, Alto, Louco), a resposta pode "alucinar" de propósito, sendo feito sistema de Harness para melhor acertividade. Depois das revisões, uma avaliação da pergunta escolhe a regra de resposta: 1 objetiva (livro), 2 dúvida/cálculo (livro + conta ou exemplo no caso do usuário) e 3 cenário hipotético (livro + sugestões). Quando alucina, entra um texto alucinado (fato curioso ou científico, trecho de livro de fantasia, bordão brasileiro ou música brasileira) em volta: alucina + livro [+ resposta] + resto da alucinação, e na Regra 3 as sugestões vêm dentro da própria alucinação; com a Regra Nimb ligada, uma volta do caos deixa a alucinação mais aleatória.
 - **Tabelas do livro em SQLite** e **sorteio de tesouro** por ND e criatura.
 - **Rolador de dados** e tela de agradecimentos.
 
@@ -183,7 +183,7 @@ Lista completa e comentada em [backend/.env.example](backend/.env.example). As p
 | `COOKIE_SECURE` / `ENABLE_DOCS` | `true` / `false` em produção |
 | `EMBEDDING_PROVIDER` / `EMBEDDING_MODEL` / `OLLAMA_URL` | quem gera os embeddings e onde está o Ollama |
 | `RAG_TOP_K` / `RAG_MIN_SIMILARITY` / `RAG_HYBRID` | ajuste da busca nos livros |
-| `CHAOS_HALLUCINATION_CHANCES` / `CHAOS_HARNESS_ROUNDS` | comportamento do Medidor de Caos |
+| `CHAOS_HARNESS_ROUNDS` | voltas de revisão do Medidor de Caos (a chance de alucinar é fixa: 20/45/65/85%) |
 | `LLM_TIMEOUT` / `ANSWER_TIME_BUDGET` | limites de tempo (abaixo dos ~100 s do Cloudflare) |
 
 A tela não exige variáveis; opções em [frontend/V2 - front Studio/.env.example](frontend/V2%20-%20front%20Studio/.env.example) (ex.: `VITE_USE_MOCK=true` para revisar a tela sem backend).

@@ -107,6 +107,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 {message.ragMetadata.harnessRounds
                   ? ` · Harness ${message.ragMetadata.harnessRounds}x`
                   : ''}
+                {message.ragMetadata.answerRule ? ` · Regra ${message.ragMetadata.answerRule}` : ''}
+                {message.ragMetadata.chaosRounds ? ' · Volta do caos' : ''}
               </span>
             </div>
           ) : (

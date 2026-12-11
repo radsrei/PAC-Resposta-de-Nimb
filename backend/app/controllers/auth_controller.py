@@ -9,15 +9,16 @@ login com Google, logout, edição de perfil e exclusão de conta.
 """
 
 import logging
+import re
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
 from app.core.config import settings
-from app.core.exceptions import AppError, ForbiddenError, UnauthorizedError
-from app.core.security import generate_token, hash_token
+from app.core.exceptions import AppError, ConflictError, ForbiddenError, UnauthorizedError
+from app.core.security import generate_token, hash_token, normalize_email
 from app.db.database import now, now_iso
-from app.repositories import allowlist_repository, auth_repository, user_repository
+from app.repositories import allowlist_repository, auth_repository, book_repository, user_repository
 from app.services.google_auth import verify_google_credential
 
 logger = logging.getLogger("nimb.auth")
@@ -26,6 +27,16 @@ NOT_ALLOWED = (
     "Seu e-mail ainda não tem acesso ao Respostas de Nimb. "
     "Peça a um administrador para incluí-lo na lista de acesso."
 )
+
+PENDING = (
+    "Sua inscrição está aguardando a aprovação de um administrador. "
+    "Assim que ela for aprovada, entre com o Google."
+)
+
+# Inscrição: só contas Google pessoais (Gmail). O e-mail é a chave da conta e,
+# no login, o Google confirma a posse dele
+GOOGLE_EMAIL_DOMAINS = ("gmail.com", "googlemail.com")
+_GOOGLE_EMAIL = re.compile(r"^[a-z0-9](?:[a-z0-9.+_-]*[a-z0-9])?@([a-z0-9.-]+)$")
 
 
 @dataclass(frozen=True)
@@ -36,14 +47,17 @@ class LoginResult:
     max_age: int | None
 
 
-def public_user(user: dict[str, Any]) -> dict[str, Any]:
+def public_user(user: dict[str, Any], book_unlocked: bool | None = None) -> dict[str, Any]:
     """Dados seguros para devolver ao front."""
+    if book_unlocked is None:
+        book_unlocked = book_repository.has_any_access(user["email"])
     return {
         "email": user["email"],
         "name": user["name"],
         "role": user["role"],
         "is_active": user["is_active"],
         "google_linked": bool(user["google_sub"]),
+        "book_unlocked": book_unlocked,
         "created_at": user["created_at"],
         "last_login_at": user["last_login_at"],
     }
@@ -114,10 +128,41 @@ def login_google(credential: str, remember: bool, ip: str, user_agent: str | Non
         if user["role"] != "admin" and user["email"] in settings.admin_emails:
             user = user_repository.update(user["email"], {"role": "admin"})
             logger.info("Conta promovida a administradora (ADMIN_EMAILS): %s", user["email"])
+        if user["role"] == "pending":
+            raise ForbiddenError(PENDING)
         if not is_allowed(user["email"], user["role"]):
             logger.info("Login recusado (fora da lista de acesso): %s", user["email"])
             raise ForbiddenError(NOT_ALLOWED)
     return _start_session(user, remember, ip, user_agent)
+
+
+def is_google_email(email: str) -> bool:
+    match = _GOOGLE_EMAIL.match(email)
+    return bool(match) and match.group(1) in GOOGLE_EMAIL_DOMAINS
+
+
+def signup(name: str, email: str) -> dict[str, Any]:
+    """Nova inscrição: cria a conta com papel 'pending' até um admin aprovar."""
+    if not settings.registration_enabled:
+        raise ForbiddenError("O cadastro de novas contas está desativado.")
+    name = " ".join(name.split())
+    email = normalize_email(email)
+    if not name:
+        raise AppError("Informe seu nome.")
+    if not email:
+        raise AppError("Informe seu e-mail Google.")
+    if not is_google_email(email):
+        raise AppError("Informe um e-mail Google válido (@gmail.com).")
+
+    existing = user_repository.get(email)
+    if existing is not None:
+        if existing["role"] == "pending":
+            raise ConflictError("Já existe uma inscrição para este e-mail aguardando aprovação.")
+        raise ConflictError("Este e-mail já tem acesso. Entre com o Google.")
+
+    user = user_repository.create(email, name, "pending")
+    logger.info("Nova inscrição pendente: %s", email)
+    return public_user(user)
 
 
 def logout(token_hash: str) -> None:

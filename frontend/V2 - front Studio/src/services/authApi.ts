@@ -16,6 +16,10 @@ export const authApiService = {
   loginWithGoogle: (credential: string, remember: boolean) =>
     http.post<AuthUser>('/api/auth/google', { credential, remember }),
 
+  /** Inscrição (nome + e-mail Google): a conta fica pendente até um admin aprovar. */
+  signup: (name: string, email: string) =>
+    http.post<{ message: string }>('/api/auth/signup', { name, email }),
+
   logout: () => http.post<{ message: string }>('/api/auth/logout'),
 
   logoutOtherSessions: () => http.post<{ message: string }>('/api/auth/logout-all'),
@@ -33,6 +37,10 @@ export const adminApiService = {
 
   updateUser: (email: string, data: { role?: 'user' | 'admin'; isActive?: boolean }) =>
     http.patch<AuthUser>(`/api/admin/users/${encodeURIComponent(email)}`, data),
+
+  /** Liberar livro: true libera os livros sem envio do PDF; false exige novo envio. */
+  setBookAccess: (email: string, unlocked: boolean) =>
+    http.put<AuthUser>(`/api/admin/users/${encodeURIComponent(email)}/book-access`, { unlocked }),
 
   deleteUser: (email: string) =>
     http.delete<{ message: string }>(`/api/admin/users/${encodeURIComponent(email)}`),

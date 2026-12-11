@@ -243,7 +243,7 @@ nano backend/.env
 | `LLM_MODEL` | `deepseek-chat` | `deepseek-chat` | |
 | `LLM_TIMEOUT` | `90` | `90` | limite de uma chamada à LLM |
 | `ANSWER_TIME_BUDGET` | `85` | `85` | tempo total da pergunta (busca + resposta + revisões e alucinação do Medidor de Caos); cada chamada recebe só o que resta, abaixo dos ~100 s do Cloudflare (erro 524). Substitui o antigo `CHAOS_TIME_BUDGET` |
-| `CHAOS_HALLUCINATION_CHANCES`, `CHAOS_HARNESS_ROUNDS`, `CHAOS_TIMEZONE` | padrão do `.env.example` | o mesmo | níveis do Medidor de Caos |
+| `CHAOS_HARNESS_ROUNDS`, `CHAOS_TIMEZONE` (as chances de alucinar são fixas no código) | padrão do `.env.example` | o mesmo | níveis do Medidor de Caos |
 | `EMBEDDING_PROVIDER` | `ollama` | `ollama` | |
 | **`OLLAMA_URL`** | **`http://ollama:11434`** | **`http://ollama:11434`** | nome do container, não `localhost` |
 | `OLLAMA_KEEP_ALIVE` | `-1` | `-1` | modelo sempre carregado |

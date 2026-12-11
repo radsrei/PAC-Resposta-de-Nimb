@@ -3,6 +3,7 @@ Rotas de autenticação. O único método de login é o Google.
 
 GET    /api/auth/config            -> configuração pública (Client ID do Google)
 POST   /api/auth/google            -> login com Google (ID token)
+POST   /api/auth/signup            -> inscrição (nome + e-mail Google), fica pendente
 POST   /api/auth/logout            -> encerra a sessão atual
 POST   /api/auth/logout-all        -> encerra as outras sessões do usuário
 GET    /api/auth/me                -> usuário logado
@@ -25,6 +26,7 @@ from app.schemas.auth import (
     AuthConfigOut,
     GoogleLoginPayload,
     MessageOut,
+    SignupPayload,
     UpdateProfilePayload,
     UserOut,
 )
@@ -69,6 +71,12 @@ def login_google(payload: GoogleLoginPayload, request: Request, response: Respon
     )
     _set_session_cookie(response, result)
     return result.user
+
+
+@router.post("/signup", response_model=MessageOut, status_code=201, dependencies=[Depends(limit_auth)])
+def signup(payload: SignupPayload):
+    auth_controller.signup(payload.name, payload.email)
+    return {"message": "Inscrição enviada! Você poderá entrar assim que um administrador aprovar."}
 
 
 @router.post("/logout", response_model=MessageOut)

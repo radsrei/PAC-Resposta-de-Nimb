@@ -6,6 +6,8 @@ export interface RagMetadata {
   similarity: string;
   chaosApplied: number;
   harnessRounds?: number;
+  chaosRounds?: number; // volta do caos (Regra Nimb ligada e Nimb alucinou)
+  answerRule?: number; // regra de resposta: 1 objetiva, 2 dúvida/cálculo, 3 cenário hipotético
   // Dados da LLM que gerou a resposta
   provider?: string;
   model?: string;
@@ -88,9 +90,12 @@ export type ScreenView = 'terminal' | 'account';
 export interface AuthUser {
   email: string;
   name: string;
-  role: 'user' | 'admin';
+  /** 'pending': inscrição aguardando aprovação de um administrador */
+  role: 'pending' | 'user' | 'admin';
   isActive: boolean;
   googleLinked: boolean;
+  /** Tem ao menos um livro liberado (PDF validado ou liberação do admin) */
+  bookUnlocked: boolean;
   createdAt: string;
   lastLoginAt: string | null;
 }

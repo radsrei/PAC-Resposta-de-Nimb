@@ -8,7 +8,8 @@ from app.controllers.auth_controller import is_allowed, public_user
 from app.core.config import settings
 from app.core.exceptions import AppError, NotFoundError
 from app.core.security import normalize_email
-from app.repositories import allowlist_repository, auth_repository, user_repository
+from app.repositories import allowlist_repository, auth_repository, book_repository, user_repository
+from app.services import book_catalog
 from app.schemas.auth import AdminUserUpdate
 
 logger = logging.getLogger("nimb.auth")
@@ -30,7 +31,33 @@ def _loses_admin(target: dict[str, Any], changes: dict[str, Any]) -> bool:
 
 
 def list_users() -> list[dict[str, Any]]:
-    return [public_user(u) for u in user_repository.list_all()]
+    unlocked = book_repository.users_with_access()
+    return [public_user(u, u["email"] in unlocked) for u in user_repository.list_all()]
+
+
+# Marca, no lugar do hash do PDF, os livros liberados por um admin sem envio do arquivo
+ADMIN_GRANT_PREFIX = "admin:"
+
+
+def set_book_access(admin: dict[str, Any], email: str, unlocked: bool) -> dict[str, Any]:
+    """
+    "Liberar livro" (somente admin):
+    - ligar: libera todos os livros do catálogo, como se o usuário tivesse enviado os PDFs;
+    - desligar: apaga os livros liberados (enviados ou liberados pelo admin); para
+      voltar a perguntar, o usuário precisa enviar o PDF de novo.
+    """
+    target = _get_or_404(email)
+    if unlocked:
+        books = book_catalog.load_catalog()
+        if not books:
+            raise AppError("Nenhum livro foi cadastrado no catálogo ainda.")
+        for book in books:
+            book_repository.grant_access(target["email"], book["id"], ADMIN_GRANT_PREFIX + admin["email"], 1.0)
+        logger.info("Admin %s liberou %d livro(s) para %s", admin["email"], len(books), target["email"])
+    else:
+        removed = book_repository.revoke_all(target["email"])
+        logger.info("Admin %s revogou %d livro(s) de %s", admin["email"], removed, target["email"])
+    return public_user(target)
 
 
 def update_user(admin: dict[str, Any], email: str, payload: AdminUserUpdate) -> dict[str, Any]:
@@ -41,6 +68,11 @@ def update_user(admin: dict[str, Any], email: str, payload: AdminUserUpdate) -> 
         raise AppError("Você não pode remover o seu próprio acesso de administrador.")
     if _loses_admin(target, changes) and user_repository.count_active_admins() <= 1:
         raise AppError("O sistema precisa de pelo menos um administrador ativo.")
+
+    approved = target["role"] == "pending" and changes.get("role") in ("user", "admin")
+    if approved and settings.allowlist_enabled:
+        # Inscrição aprovada: o e-mail entra na lista de acesso para o login passar
+        allowlist_repository.add([target["email"]], admin["email"])
 
     updated = user_repository.update(target["email"], changes)
     if changes.get("is_active") is False:
