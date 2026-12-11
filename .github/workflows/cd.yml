@@ -112,15 +112,24 @@ jobs:
 
       - name: Teste de fumaça no domínio público
         if: vars.PUBLIC_URL != ''
+        env:
+          # Opcional: se o Cloudflare (WAF/Bot Fight) barra o IP do runner com 403,
+          # crie o secret SMOKE_TEST_TOKEN e uma regra de skip no WAF para
+          # /api/health quando o header X-Smoke-Test tiver esse valor.
+          SMOKE_TEST_TOKEN: ${{ secrets.SMOKE_TEST_TOKEN }}
         run: |
+          hdr=()
+          if [ -n "$SMOKE_TEST_TOKEN" ]; then hdr=(-H "X-Smoke-Test: $SMOKE_TEST_TOKEN"); fi
           for i in $(seq 1 12); do
-            body="$(curl -fsS --max-time 10 "${{ vars.PUBLIC_URL }}/api/health" || true)"
+            body="$(curl -fsS --max-time 10 "${hdr[@]}" "${{ vars.PUBLIC_URL }}/api/health" || true)"
             echo "$body" | grep -q '"status":"ok"' && { echo "$body"; exit 0; }
             sleep 5
           done
           echo "Health público não respondeu"; exit 1
 
       - name: CI-08 Exposição da EC2 (security group + varredura)
+        # Roda mesmo se o teste de fumaça falhar: a exposição da EC2 é checada sempre
+        if: ${{ !cancelled() }}
         env:
           EXPECTED_OPEN_PORTS: ${{ vars.EXPECTED_OPEN_PORTS }}
         run: bash deploy/ci/check-aws-exposure.sh
