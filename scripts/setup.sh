@@ -95,7 +95,7 @@ fi
 step "Pronto. Próximos passos"
 cat <<'EOF'
     1. Ative o ambiente:      source .venv/bin/activate
-    2. Suba a API:            cd backend && python main.py
+    2. Suba a API:            cd backend && uvicorn app.main:app --reload --port 8000
     3. Suba a tela (outro terminal):
                               cd "frontend/V2 - front Studio" && npm run dev
     4. Construa o banco de um livro (dentro de backend/):

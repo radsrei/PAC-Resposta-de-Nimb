@@ -1,11 +1,8 @@
 # Deploy completo na AWS EC2 — Respostas de Nimb online
 
-Guia único para levar o sistema da máquina local até **https://respostas-nimb.com.br**. Compila e atualiza o [execucao_controlada.md](execucao_controlada.md) e o [banco_vetorial_livros.md](banco_vetorial_livros.md) para o estado de 24/10/2026: busca híbrida nos livros, Ollama obrigatório, pergunta só com livro liberado e só sobre o Tormenta20. Revisado em 31/10/2026 para o branch `feat/tabelas_adicionais` (commit `efe22d8`, API 0.4.0): lista de acesso, Medidor de Caos, tabelas do livro e sorteio de tesouro. Comandos validados em 01/11/2026 (commit `1f67aaa`).
+Guia único para levar o sistema da máquina local até **https://respostas-nimb.com.br**. Parte do [GUIA_EXECUCAO_LOCAL.md](../GUIA_EXECUCAO_LOCAL.md) e do [banco_vetorial_livros.md](banco_vetorial_livros.md) para o estado de 24/10/2026: busca híbrida nos livros, Ollama obrigatório, pergunta só com livro liberado e só sobre o Tormenta20. Revisado em 31/10/2026 para o branch `feat/tabelas_adicionais` (commit `efe22d8`, API 0.4.0): lista de acesso, Medidor de Caos, tabelas do livro e sorteio de tesouro. Comandos validados em 01/11/2026 (commit `1f67aaa`).
 
-Antes de começar, leia os itens **críticos** do [problemas_e_falhas.md](problemas_e_falhas.md):
-- C3 (versões) e C4 (administrador) foram resolvidos no código em 25/10/2026.
-- Este guia contorna o C1 (perfil do Ollama) e o C2 (branch).
-- O C5 (imagens nunca construídas) é verificado no passo 6.
+Os códigos C1–C5 citados abaixo vêm do levantamento de problemas de 24/10/2026 (arquivo removido; segue no histórico do Git). Hoje o código está no `main` e as imagens são construídas pelo CD ([ci_cd_github_actions.md](ci_cd_github_actions.md)).
 
 Comandos marcados **(local)** rodam no PowerShell da sua máquina (Windows PowerShell 5.1), na raiz do projeto, com a `nimb.pem` na mesma pasta; **(servidor)**, no SSH da EC2 (Ubuntu). No PowerShell 5.1, `curl` é apelido do `Invoke-WebRequest`: use **`curl.exe`**.
 
@@ -320,7 +317,7 @@ No Google Cloud, adicione temporariamente a origem `http://localhost:8080` (pass
 | 8 | Tempo da 1ª e da 2ª pergunta | anote: no servidor o embedding roda em CPU (localmente era GPU) |
 | 9 | `docker compose restart` e entrar de novo | usuário, conversa, livro liberado e LLM continuam |
 
-Se o build do passo 5 ou algum teste falhar, veja a tabela de problemas no fim e o [problemas_e_falhas.md](problemas_e_falhas.md).
+Se o build do passo 5 ou algum teste falhar, veja a tabela de problemas no fim.
 
 ---
 

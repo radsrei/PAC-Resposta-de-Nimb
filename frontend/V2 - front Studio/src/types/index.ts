@@ -98,6 +98,12 @@ export interface AuthUser {
   bookUnlocked: boolean;
   createdAt: string;
   lastLoginAt: string | null;
+  /** Mensagens enviadas hoje (o dia vira à meia-noite no horário do servidor) */
+  messagesToday: number;
+  /** Mensagens enviadas desde a criação da conta */
+  messagesTotal: number;
+  /** Limite diário de mensagens; null = sem limite (administradores) */
+  dailyMessageLimit: number | null;
 }
 
 /** E-mail da lista de acesso (backend: /api/admin/allowed-emails). */

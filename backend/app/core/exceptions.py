@@ -36,6 +36,10 @@ class TooManyRequestsError(AppError):
         self.retry_after = retry_after
 
 
+class DailyMessageLimitError(TooManyRequestsError):
+    """Usuário atingiu o limite diário de mensagens; o Retry-After aponta para a meia-noite do servidor."""
+
+
 class NoActiveConnectionError(AppError):
     status_code = 409
 
