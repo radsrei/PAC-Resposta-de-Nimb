@@ -36,6 +36,9 @@ class UserOut(CamelModel):
     book_unlocked: bool = False  # tem ao menos um livro liberado (PDF validado ou liberação do admin)
     created_at: str
     last_login_at: str | None
+    messages_today: int = 0  # mensagens enviadas hoje (dia no fuso do servidor)
+    messages_total: int = 0  # mensagens enviadas desde a criação da conta
+    daily_message_limit: int | None = None  # None = sem limite (administradores)
 
 
 class MessageOut(CamelModel):

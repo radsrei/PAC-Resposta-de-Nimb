@@ -8,7 +8,13 @@ from app.controllers.auth_controller import is_allowed, public_user
 from app.core.config import settings
 from app.core.exceptions import AppError, NotFoundError
 from app.core.security import normalize_email
-from app.repositories import allowlist_repository, auth_repository, book_repository, user_repository
+from app.repositories import (
+    allowlist_repository,
+    auth_repository,
+    book_repository,
+    message_usage_repository,
+    user_repository,
+)
 from app.services import book_catalog
 from app.schemas.auth import AdminUserUpdate
 
@@ -32,7 +38,12 @@ def _loses_admin(target: dict[str, Any], changes: dict[str, Any]) -> bool:
 
 def list_users() -> list[dict[str, Any]]:
     unlocked = book_repository.users_with_access()
-    return [public_user(u, u["email"] in unlocked) for u in user_repository.list_all()]
+    usage = message_usage_repository.usage_by_user()
+    no_usage = {"today": 0, "total": 0}
+    return [
+        public_user(u, u["email"] in unlocked, usage.get(u["email"], no_usage))
+        for u in user_repository.list_all()
+    ]
 
 
 # Marca, no lugar do hash do PDF, os livros liberados por um admin sem envio do arquivo

@@ -8,14 +8,27 @@ Fluxo de pergunta -> busca nos livros -> LLM -> resposta.
    o nível define as voltas de revisão (harness) e a chance de Nimb alucinar; depois das revisões,
    a avaliação da pergunta escolhe a regra de resposta 1, 2 ou 3 (services/chaos.py);
 5. Persiste pergunta, resposta e fontes na sessão e devolve o resultado.
+
+Limite diário: antes de tudo, a pergunta reserva uma mensagem do dia do usuário
+(DAILY_MESSAGE_LIMIT, sem limite para administradores). Se a pergunta falhar em
+qualquer etapa (sem livro, fora do escopo, erro da LLM), a mensagem é devolvida:
+só conta o que foi respondido.
 """
 
 from time import perf_counter
 from typing import Any
 
 from app.core.config import settings
-from app.core.exceptions import AppError, BookRequiredError, NoActiveConnectionError, OutOfScopeError
-from app.repositories import book_repository, llm_repository, session_repository
+from app.core.exceptions import (
+    AppError,
+    BookRequiredError,
+    DailyMessageLimitError,
+    NoActiveConnectionError,
+    OutOfScopeError,
+)
+from app.controllers.auth_controller import daily_message_limit
+from app.db.database import seconds_until_local_midnight
+from app.repositories import book_repository, llm_repository, message_usage_repository, session_repository
 from app.services import book_catalog, chaos, retrieval
 from app.services.prompts import BOOK_REQUIRED, OUT_OF_SCOPE, build_system_prompt
 from app.controllers.session_controller import get_session_or_404
@@ -77,6 +90,14 @@ def _source(passage: retrieval.Passage) -> dict[str, Any]:
     }
 
 
+def _limit_reached(limit: int) -> DailyMessageLimitError:
+    return DailyMessageLimitError(
+        f"Você atingiu o limite de {limit} mensagens por dia. "
+        "O limite é renovado à meia-noite (horário do servidor).",
+        retry_after=seconds_until_local_midnight(),
+    )
+
+
 def ask(
     user_email: str,
     prompt: str,
@@ -86,6 +107,32 @@ def ask(
     session_id: str | None = None,
     connection_id: str | None = None,
     book_ids: list[str] | None = None,
+    user_role: str = "user",
+) -> dict[str, Any]:
+    """Reserva uma mensagem do limite diário e responde; devolve a reserva se a pergunta falhar."""
+    limit = daily_message_limit(user_role)
+    day = message_usage_repository.reserve(user_email, limit)
+    if day is None:
+        raise _limit_reached(limit)
+    try:
+        return _answer(
+            user_email, prompt, chaos_level, use_chaos_rule,
+            roll_token, session_id, connection_id, book_ids,
+        )
+    except BaseException:
+        message_usage_repository.release(user_email, day)
+        raise
+
+
+def _answer(
+    user_email: str,
+    prompt: str,
+    chaos_level: int,
+    use_chaos_rule: bool,
+    roll_token: str | None,
+    session_id: str | None,
+    connection_id: str | None,
+    book_ids: list[str] | None,
 ) -> dict[str, Any]:
     question_started = perf_counter()
     prompt = prompt.strip()

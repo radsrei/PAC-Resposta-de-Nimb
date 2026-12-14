@@ -131,7 +131,7 @@ if (-not (Test-Path $envFile)) {
     Ok "backend/.env já existe (não foi alterado). Confira EMBEDDING_PROVIDER e EMBEDDING_MODEL."
 }
 if (-not (Select-String -Path $envFile -Pattern "^GOOGLE_CLIENT_ID=\S" -Quiet)) {
-    Warn "GOOGLE_CLIENT_ID vazio em backend/.env: sem ele ninguém entra no sistema (ver Setup-Front-Tela.md, seção 3.1)."
+    Warn "GOOGLE_CLIENT_ID vazio em backend/.env: sem ele ninguém entra no sistema (ver GUIA_EXECUCAO_LOCAL.md, passo 2.3)."
 }
 
 # ---------------------------------------------------------------------------
@@ -150,7 +150,7 @@ if (-not $SemFrontend) {
 Step "Pronto. Próximos passos"
 Write-Host @"
     1. Ative o ambiente:      .venv\Scripts\activate
-    2. Suba a API:            cd backend; python main.py
+    2. Suba a API:            cd backend; uvicorn app.main:app --reload --port 8000
     3. Suba a tela (outro terminal):
                               cd "frontend\V2 - front Studio"; npm run dev
     4. Construa o banco de um livro (dentro de backend\):

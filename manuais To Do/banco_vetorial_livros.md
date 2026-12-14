@@ -226,7 +226,7 @@ Ambiente verificado em 23/10/2026: `.venv` com Python 3.14.5, `pymupdf` e `chrom
   - As respostas citam as páginas e não inventam regras.
   - As perguntas fora do Tormenta20 (receita, capital da França, piada, D&D 5e e mudança de assunto no meio da conversa) recebem 422.
   - Usuário sem livro recebe 428.
-- [x] **Escopo e livro obrigatório (D6):** veja `proximos_passos.md`. Mensagens em `app/services/prompts.py` (`BOOK_REQUIRED`, `OUT_OF_SCOPE`).
+- [x] **Escopo e livro obrigatório (D6):** mensagens em `app/services/prompts.py` (`BOOK_REQUIRED`, `OUT_OF_SCOPE`).
 - [x] **Primeira pergunta lenta:**
   - A 1ª pergunta tinha ~10 s fixos: verificar o modelo (2,3 s), o Ollama carregá-lo (6,2 s) e abrir o Chroma (1,3 s).
   - Agora a API aquece em segundo plano ao subir (`retrieval.warm_up`) e o Ollama mantém o modelo na memória (`OLLAMA_KEEP_ALIVE=-1`).

@@ -12,6 +12,8 @@ Tabelas:
 - book_validation_log:   histórico de tentativas de validação de livro
 - allowed_emails:        lista de acesso (e-mails que podem entrar), mantida pelos admins
 - treasure_rolls:        sorteios de tesouro de cada usuário (entrada e resultado)
+- message_usage:         mensagens enviadas por usuário e por dia (limite diário e uso total);
+                         independe das conversas, então apagar uma conversa não devolve o uso
 
 Segurança: todas as consultas usam parâmetros (`?`). Nenhum valor vindo do
 usuário é concatenado em SQL, o que impede SQL injection.
@@ -127,11 +129,29 @@ CREATE TABLE IF NOT EXISTS treasure_rolls (
 
 CREATE INDEX IF NOT EXISTS idx_treasure_rolls_user
     ON treasure_rolls (user_email, created_at);
+
+CREATE TABLE IF NOT EXISTS message_usage (
+    user_email  TEXT NOT NULL REFERENCES users(email) ON DELETE CASCADE ON UPDATE CASCADE,
+    day         TEXT NOT NULL,  -- AAAA-MM-DD no fuso horário do servidor
+    count       INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0),
+    PRIMARY KEY (user_email, day)
+);
 """
 
 
 def now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def local_today() -> str:
+    """Dia corrente no fuso horário do servidor: o limite diário de mensagens zera à meia-noite dele."""
+    return datetime.now().astimezone().date().isoformat()
+
+
+def seconds_until_local_midnight() -> int:
+    current = datetime.now().astimezone()
+    midnight = (current + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return max(1, int((midnight - current).total_seconds()))
 
 
 def now_iso() -> str:
@@ -220,9 +240,40 @@ def _migrate_users_role() -> None:
         conn.close()
 
 
+def _backfill_message_usage(conn: sqlite3.Connection) -> None:
+    """
+    Na criação da tabela `message_usage`, conta as perguntas já gravadas nas conversas,
+    para o uso total não começar do zero. O horário salvo é UTC: o dia é convertido
+    para o fuso do servidor, igual ao das mensagens novas.
+    """
+    rows = conn.execute(
+        "SELECT s.user_email, m.created_at FROM chat_messages m "
+        "JOIN chat_sessions s ON s.id = m.session_id "
+        "JOIN users u ON u.email = s.user_email "
+        "WHERE m.role = 'user'"
+    ).fetchall()
+    usage: dict[tuple[str, str], int] = {}
+    for row in rows:
+        try:
+            day = datetime.fromisoformat(row["created_at"]).astimezone().date().isoformat()
+        except ValueError:
+            continue
+        key = (row["user_email"], day)
+        usage[key] = usage.get(key, 0) + 1
+    conn.executemany(
+        "INSERT OR IGNORE INTO message_usage (user_email, day, count) VALUES (?, ?, ?)",
+        [(email, day, count) for (email, day), count in usage.items()],
+    )
+
+
 def init_db() -> None:
     settings.database_path.parent.mkdir(parents=True, exist_ok=True)
     _migrate_users_role()
     with get_connection() as conn:
+        had_usage = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'message_usage'"
+        ).fetchone() is not None
         conn.executescript(SCHEMA)
         _migrate(conn)
+        if not had_usage:
+            _backfill_message_usage(conn)

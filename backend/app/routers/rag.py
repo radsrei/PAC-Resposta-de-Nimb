@@ -3,6 +3,7 @@ Rotas consumidas pelo front React (`src/services/ragApi.ts`).
 
 POST /api/rag/roll    -> rola o dado do caos (se Nimb vai alucinar) antes da pergunta
 POST /api/rag/query   -> busca nos livros liberados, envia a pergunta à LLM e devolve resposta e fontes
+                         (conta no limite diário de mensagens; 429 quando esgotado, exceto admins)
 GET  /api/rag/books   -> livros do catálogo e quais o usuário já liberou
 POST /api/rag/upload  -> valida o PDF de um livro e libera o banco vetorial dele
 """
@@ -46,6 +47,7 @@ def roll_chaos(payload: ChaosRollPayload, user: CurrentUser = Depends(require_us
 def query_rag(payload: QueryRagPayload, user: CurrentUser = Depends(require_user)):
     result = query_controller.ask(
         user_email=user["email"],
+        user_role=user["role"],
         prompt=payload.prompt,
         chaos_level=payload.chaos_level,
         use_chaos_rule=payload.use_chaos_rule,

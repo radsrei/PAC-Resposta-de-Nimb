@@ -1,7 +1,7 @@
 # Integração — Front-end React (NIMB_OS) + Backend
 
 > **Documento histórico.** Os caminhos e o contrato abaixo foram substituídos.
-> O guia atual para subir o sistema e a lista de rotas estão em [`Setup-Front-Tela.md`](../../Setup-Front-Tela.md).
+> O guia atual para subir o sistema e a lista de rotas estão em [`GUIA_EXECUCAO_LOCAL.md`](../../GUIA_EXECUCAO_LOCAL.md).
 
 > Repositório do projeto: https://github.com/radsrei/PAC-Resposta-de-Nimb
 

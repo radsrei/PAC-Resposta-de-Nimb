@@ -70,9 +70,10 @@ Versões exatas: [backend/requirements.txt](backend/requirements.txt) (diretas),
 ├── frontend/V2 - front Studio/ tela (React + Vite + Tailwind)
 ├── deploy/                     docker-compose, Caddyfile, setup do servidor e backup
 ├── scripts/                    setup.ps1 (Windows) e setup.sh (Linux/macOS)
-├── manuais To Do/              guias de execução, deploy, banco vetorial e problemas conhecidos
+├── manuais To Do/              guias de deploy, CI/CD, banco vetorial e tabelas
 ├── docs/                       protótipos, Figma, pesquisa do Reddit, imagens
 ├── RFC_arquivos/               diagramas de fluxo do RFC
+├── GUIA_EXECUCAO_LOCAL.md      passo a passo para rodar na sua máquina
 └── RFC-PAC-Respostas_De_Nimb.md
 ```
 
@@ -86,7 +87,7 @@ Pastas geradas e fora do Git: `.venv/`, `backend/data/` (SQLite e `secret.key`),
 | Node.js | 24 (`>=24.20 <25`) | tela (React/Vite) | `winget install -e --id OpenJS.NodeJS.LTS` |
 | Ollama | 0.40.10 | embeddings `bge-m3` (construção e pergunta) | `winget install -e --id Ollama.Ollama` |
 | Conta DeepSeek | — | API key da LLM | [platform.deepseek.com](https://platform.deepseek.com) |
-| Google Cloud | — | Client ID do login com Google | [Setup-Front-Tela.md, seção 3.1](manuais%20To%20Do/Setup-Front-Tela.md) |
+| Google Cloud | — | Client ID do login com Google | [GUIA_EXECUCAO_LOCAL.md, passo 2.3](GUIA_EXECUCAO_LOCAL.md#23-configurar-o-backendenv) |
 | Docker | — | só para o deploy | — |
 
 > **Ollama local × servidor:** na sua máquina, o `sentence-transformers` (PyTorch, ~2 GB) pode substituir o Ollama, porque construtor e API usam o mesmo `.venv`. No servidor o Ollama é obrigatório: a imagem da API não inclui o PyTorch.
@@ -179,6 +180,7 @@ Lista completa e comentada em [backend/.env.example](backend/.env.example). As p
 | `LLM_DEEPSEEK_API` | API key do DeepSeek; cria a conexão na primeira subida (também dá para cadastrar pela tela) |
 | `ADMIN_EMAILS` | e-mails administradores (obrigatório no servidor) |
 | `ALLOWLIST_ENABLED` | `true`: só entram os e-mails liberados em *Minha conta → E-mails com acesso* |
+| `DAILY_MESSAGE_LIMIT` | mensagens por usuário por dia (padrão `10`; admins sem limite). Zera à meia-noite no fuso do servidor (`TZ`) |
 | `APP_SECRET_KEY` | criptografia das API keys no banco; use um valor longo em produção |
 | `COOKIE_SECURE` / `ENABLE_DOCS` | `true` / `false` em produção |
 | `EMBEDDING_PROVIDER` / `EMBEDDING_MODEL` / `OLLAMA_URL` | quem gera os embeddings e onde está o Ollama |
@@ -200,7 +202,7 @@ A tela não exige variáveis; opções em [frontend/V2 - front Studio/.env.examp
 | `/api/rag` | `query` (pergunta), `upload` (validar PDF), `books`, `roll` (caos) |
 | `/api/tesouro` | sorteio de tesouro, criaturas, NDs, histórico |
 
-Detalhes de cada rota e das regras de segurança: [Setup-Front-Tela.md](manuais%20To%20Do/Setup-Front-Tela.md).
+Lista completa de rotas: Swagger em `http://localhost:8000/docs` (com `ENABLE_DOCS=true`).
 
 ## Deploy
 
@@ -219,13 +221,11 @@ Passo a passo completo: [manuais To Do/deploy_ec2_compilado.md](manuais%20To%20D
 | Documento | Conteúdo |
 |---|---|
 | [RFC-PAC-Respostas_De_Nimb.md](RFC-PAC-Respostas_De_Nimb.md) | problema, requisitos, arquitetura e fluxos |
-| [manuais To Do/Setup-Front-Tela.md](manuais%20To%20Do/Setup-Front-Tela.md) | subir o sistema localmente, login Google, rotas |
-| [manuais To Do/execucao_controlada.md](manuais%20To%20Do/execucao_controlada.md) | sequência de subida do zero |
+| [GUIA_EXECUCAO_LOCAL.md](GUIA_EXECUCAO_LOCAL.md) | passo a passo simplificado para rodar localmente, login Google |
 | [manuais To Do/banco_vetorial_livros.md](manuais%20To%20Do/banco_vetorial_livros.md) | como o banco vetorial foi construído e o que revisar |
 | [manuais To Do/tabelas_e_tesouro.md](manuais%20To%20Do/tabelas_e_tesouro.md) | tabelas do livro em SQL e sorteio de tesouro |
 | [manuais To Do/deploy_ec2_compilado.md](manuais%20To%20Do/deploy_ec2_compilado.md) | deploy na AWS EC2 com Cloudflare |
 | [manuais To Do/ci_cd_github_actions.md](manuais%20To%20Do/ci_cd_github_actions.md) | CI (testes automatizados) e CD (merge no `main` → ECR → EC2) |
-| [manuais To Do/problemas_e_falhas.md](manuais%20To%20Do/problemas_e_falhas.md) | problemas conhecidos e correções sugeridas |
 | [backend/vector_builder/README.md](backend/vector_builder/README.md) | construtor do banco vetorial |
 | [Git Diagram](https://gitdiagram.com/radsrei/pac-resposta-de-nimb) | diagrama gerado a partir do repositório |
 
@@ -244,7 +244,7 @@ Branches de trabalho saem do `develop` e voltam por Pull Request. Prefixos: `fea
 ```bash
 git checkout develop
 git pull origin develop
-git switch -c feat/minha-funcionalidade        # cria a branch a partir do develop
+git switch -c feat/limite-diario        # cria a branch a partir do develop
 git push -u origin feat/minha-funcionalidade   # publica e abre o PR para develop
 ```
 
@@ -281,7 +281,6 @@ bw status | jq -r .status               # esperado: unlocked
 
 - Testes automatizados só no backend (`backend/tests/`, rodados pelo CI); o front tem checagem de tipos e build, sem testes de componente. CI/CD: [ci_cd_github_actions.md](manuais%20To%20Do/ci_cd_github_actions.md).
 - Busca validada com o *Tormenta20 — Livro Básico*; outros livros precisam de perfil tipográfico próprio (`backend/vector_builder/profiles/`).
-- Outros itens em aberto: [problemas_e_falhas.md](manuais%20To%20Do/problemas_e_falhas.md).
 
 ## Licença
 
