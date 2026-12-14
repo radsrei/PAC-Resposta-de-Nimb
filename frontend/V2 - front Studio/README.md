@@ -7,7 +7,7 @@ npm install
 npm run dev     # http://localhost:3000 (com o backend rodando em http://localhost:8000)
 ```
 
-O guia completo, que cobre backend, conexão com a LLM e rotas, está em [`Setup-Front-Tela.md`](../../Setup-Front-Tela.md).
+O guia completo, que cobre backend, conexão com a LLM e rotas, está em [`GUIA_EXECUCAO_LOCAL.md`](../../GUIA_EXECUCAO_LOCAL.md).
 
 ## Estrutura
 

@@ -30,6 +30,13 @@ const FeedbackLine: React.FC<{ feedback: Feedback }> = ({ feedback }) =>
 const formatDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
 
+/** "3 / 10" (ou "3 / sem limite" para administradores) */
+const formatDailyUsage = (u: AuthUser) =>
+  `${u.messagesToday} / ${u.dailyMessageLimit ?? 'sem limite'}`;
+
+const limitReached = (u: AuthUser) =>
+  u.dailyMessageLimit !== null && u.messagesToday >= u.dailyMessageLimit;
+
 // ---------------------------------------------------------------------------
 // Painel de administração de usuários
 // ---------------------------------------------------------------------------
@@ -79,6 +86,8 @@ const AdminUsersPanel: React.FC<{ currentEmail: string }> = ({ currentEmail }) =
               <th className="py-2 pr-3">Acesso</th>
               <th className="py-2 pr-3">Login</th>
               <th className="py-2 pr-3">Liberar Livro</th>
+              <th className="py-2 pr-3" title="Mensagens enviadas hoje / limite diário">Uso do dia</th>
+              <th className="py-2 pr-3" title="Mensagens enviadas desde a criação da conta">Uso total</th>
               <th className="py-2 pr-3">Último acesso</th>
               <th className="py-2 text-right">Ações</th>
             </tr>
@@ -162,6 +171,15 @@ const AdminUsersPanel: React.FC<{ currentEmail: string }> = ({ currentEmail }) =
                       }
                     />
                   </td>
+                  <td
+                    className={`py-2.5 pr-3 font-mono text-[11px] whitespace-nowrap ${
+                      limitReached(u) ? 'text-amber-300' : 'text-[#F0EEF8]'
+                    }`}
+                    title={limitReached(u) ? 'Limite diário atingido' : undefined}
+                  >
+                    {formatDailyUsage(u)}
+                  </td>
+                  <td className="py-2.5 pr-3 font-mono text-[11px] text-[#F0EEF8]">{u.messagesTotal}</td>
                   <td className="py-2.5 pr-3 font-mono text-[10px] text-[#8B87A8]">
                     {formatDate(u.lastLoginAt)}
                   </td>
@@ -351,6 +369,15 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
   const [showAcknowledgments, setShowAcknowledgments] = useState(false);
   const [soundOn, setSoundOn] = useState(isChaosSoundEnabled);
 
+  // Atualiza o uso de mensagens (pode ter mudado desde o login)
+  useEffect(() => {
+    authApiService
+      .me()
+      .then(onUserChange)
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const run = async (setFeedback: (f: Feedback) => void, action: () => Promise<string>) => {
     setBusy(true);
     setFeedback(null);
@@ -422,6 +449,27 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
             <div>
               <label className={labelClass}>E-mail (identificador da conta)</label>
               <input value={user.email} disabled className={`${inputClass} opacity-60`} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={labelClass}>Mensagens enviadas (total)</label>
+                <input value={user.messagesTotal} disabled className={`${inputClass} opacity-60`} />
+              </div>
+              <div>
+                <label className={labelClass}>Mensagens hoje / limite diário</label>
+                <input
+                  value={formatDailyUsage(user)}
+                  disabled
+                  className={`${inputClass} opacity-60 ${limitReached(user) ? 'text-amber-300' : ''}`}
+                />
+              </div>
+            </div>
+            <div className="font-mono text-[10px] text-[#8B87A8]">
+              {user.dailyMessageLimit === null
+                ? 'Administradores não têm limite diário de mensagens.'
+                : limitReached(user)
+                  ? 'Limite diário atingido. Ele é renovado à meia-noite (horário do servidor).'
+                  : 'O limite diário é renovado à meia-noite (horário do servidor).'}
             </div>
             <div className="font-mono text-[10px] text-[#8B87A8]">
               Método de login: Google

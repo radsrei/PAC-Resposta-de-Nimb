@@ -18,7 +18,13 @@ from app.core.config import settings
 from app.core.exceptions import AppError, ConflictError, ForbiddenError, UnauthorizedError
 from app.core.security import generate_token, hash_token, normalize_email
 from app.db.database import now, now_iso
-from app.repositories import allowlist_repository, auth_repository, book_repository, user_repository
+from app.repositories import (
+    allowlist_repository,
+    auth_repository,
+    book_repository,
+    message_usage_repository,
+    user_repository,
+)
 from app.services.google_auth import verify_google_credential
 
 logger = logging.getLogger("nimb.auth")
@@ -47,10 +53,23 @@ class LoginResult:
     max_age: int | None
 
 
-def public_user(user: dict[str, Any], book_unlocked: bool | None = None) -> dict[str, Any]:
+def daily_message_limit(role: str) -> int | None:
+    """Limite diário de mensagens do papel; None = sem limite (administradores ou DAILY_MESSAGE_LIMIT <= 0)."""
+    if role == "admin" or settings.daily_message_limit <= 0:
+        return None
+    return settings.daily_message_limit
+
+
+def public_user(
+    user: dict[str, Any],
+    book_unlocked: bool | None = None,
+    usage: dict[str, int] | None = None,
+) -> dict[str, Any]:
     """Dados seguros para devolver ao front."""
     if book_unlocked is None:
         book_unlocked = book_repository.has_any_access(user["email"])
+    if usage is None:
+        usage = message_usage_repository.get_usage(user["email"])
     return {
         "email": user["email"],
         "name": user["name"],
@@ -60,6 +79,9 @@ def public_user(user: dict[str, Any], book_unlocked: bool | None = None) -> dict
         "book_unlocked": book_unlocked,
         "created_at": user["created_at"],
         "last_login_at": user["last_login_at"],
+        "messages_today": usage["today"],
+        "messages_total": usage["total"],
+        "daily_message_limit": daily_message_limit(user["role"]),
     }
 
 

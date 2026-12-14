@@ -103,6 +103,10 @@ class Settings:
     # Limite de requisições por minuto, por IP, na rota de login
     auth_rate_limit_per_minute: int = int(os.getenv("AUTH_RATE_LIMIT_PER_MINUTE", "20"))
 
+    # Mensagens (perguntas respondidas) por usuário e por dia. Administradores não têm limite.
+    # O dia vira à meia-noite no fuso horário do servidor (variável TZ do sistema/contêiner).
+    daily_message_limit: int = int(os.getenv("DAILY_MESSAGE_LIMIT", "10"))
+
     # ------------------------------------------------------------------
     # Livros e banco vetorial
     # ------------------------------------------------------------------

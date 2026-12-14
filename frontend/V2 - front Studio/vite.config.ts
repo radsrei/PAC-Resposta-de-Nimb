@@ -5,7 +5,7 @@ import {defineConfig, loadEnv} from 'vite';
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, process.cwd(), '');
-  // Backend FastAPI (pasta backend/ -> python main.py)
+  // Backend FastAPI (pasta backend/ -> uvicorn app.main:app)
   const backendTarget = env.BACKEND_PROXY_TARGET || 'http://localhost:8000';
 
   return {

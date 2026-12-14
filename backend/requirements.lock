@@ -3,7 +3,7 @@
 # Usado como restrição no Dockerfile: pip install -r requirements.txt -c requirements.lock
 # Entradas que não se aplicam à plataforma (ex.: colorama no Linux) são ignoradas.
 # Para atualizar: mude a versão em requirements.txt, teste e gere o lock de novo
-# (ver manuais To Do/problemas_e_falhas.md, item C3).
+# (item C3 do levantamento de problemas de 24/10/2026).
 aiohappyeyeballs==2.7.1
 aiohttp-retry==2.9.1
 aiohttp==3.14.5
