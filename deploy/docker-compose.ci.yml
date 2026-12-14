@@ -1,0 +1,12 @@
+# Só para o CI (job "Docker · build e portas expostas" em .github/workflows/ci.yml).
+# O runner ubuntu-latest pode já ter algo escutando na 80/443 do host, e aí o
+# Caddy não sobe ("address already in use"). Aqui o web é publicado em portas
+# altas; o docker-compose.yml de produção continua com 80/443.
+# Uso: COMPOSE_FILE=docker-compose.yml:docker-compose.ci.yml (definido no job).
+# O !override exige Docker Compose v2.24+.
+services:
+  web:
+    ports: !override
+      - "8080:80"
+      - "8443:443"
+      - "8443:443/udp"
