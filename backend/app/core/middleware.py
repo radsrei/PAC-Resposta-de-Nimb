@@ -9,7 +9,8 @@ Middlewares de segurança HTTP.
 - Limite do corpo da requisição (pentest V-02): o FastAPI lê e interpreta o corpo
   antes de checar login e limite de requisições. Aqui o corpo é recusado antes:
   pelo Content-Length, ou cortado no meio do envio quando passa do limite. O upload
-  do livro também exige uma sessão válida antes de qualquer byte ser lido.
+  do livro e o do efeito sonoro (admin) também exigem uma sessão válida antes de
+  qualquer byte ser lido.
   O Caddy aplica os mesmos limites na frente (deploy/Caddyfile).
 """
 
@@ -29,6 +30,9 @@ UPLOAD_PATH = "/api/rag/upload"
 BODY_MAX_BYTES = 128 * 1024
 # PDF de até BOOK_UPLOAD_MAX_MB + margem do multipart
 UPLOAD_MAX_BYTES = (settings.book_upload_max_mb + 1) * 1024 * 1024
+# Efeito sonoro enviado pelo admin: até 2 MB (sound_library.SOUND_MAX_BYTES) + margem do multipart
+SOUND_UPLOAD_PATH = "/api/admin/settings/sounds/files"
+SOUND_UPLOAD_MAX_BYTES = 3 * 1024 * 1024
 
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
@@ -81,7 +85,8 @@ class BodyLimitMiddleware:
 
         request = Request(scope)
         is_upload = scope["path"] == UPLOAD_PATH
-        limit = UPLOAD_MAX_BYTES if is_upload else BODY_MAX_BYTES
+        is_sound = scope["path"] == SOUND_UPLOAD_PATH
+        limit = UPLOAD_MAX_BYTES if is_upload else SOUND_UPLOAD_MAX_BYTES if is_sound else BODY_MAX_BYTES
 
         content_length = request.headers.get("content-length")
         if content_length is not None:
@@ -89,10 +94,10 @@ class BodyLimitMiddleware:
                 await _reject(scope, receive, send, 400, "Content-Length inválido.")
                 return
             if int(content_length) > limit:
-                await _reject(scope, receive, send, 413, _too_large(is_upload))
+                await _reject(scope, receive, send, 413, _too_large(is_upload, is_sound))
                 return
 
-        if is_upload and request.method == "POST" and not await _has_valid_session(request):
+        if (is_upload or is_sound) and request.method == "POST" and not await _has_valid_session(request):
             await _reject(scope, receive, send, 401, "Faça login para continuar.")
             return
 
@@ -106,7 +111,7 @@ class BodyLimitMiddleware:
                 if received > limit:
                     # Corpo sem Content-Length (chunked) ou com valor falso: corta a leitura.
                     # O FastAPI repassa a HTTPException como resposta 413.
-                    raise HTTPException(status_code=413, detail=_too_large(is_upload))
+                    raise HTTPException(status_code=413, detail=_too_large(is_upload, is_sound))
             return message
 
         await self.app(scope, limited_receive, send)
@@ -119,9 +124,11 @@ async def _has_valid_session(request: Request) -> bool:
     return await run_in_threadpool(auth_repository.get_valid_session, hash_token(token)) is not None
 
 
-def _too_large(is_upload: bool) -> str:
+def _too_large(is_upload: bool, is_sound: bool = False) -> str:
     if is_upload:
         return f"Arquivo maior que o limite de {settings.book_upload_max_mb} MB."
+    if is_sound:
+        return "Arquivo de som maior que o limite de 2 MB."
     return "Requisição grande demais."
 
 

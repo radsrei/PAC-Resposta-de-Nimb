@@ -200,6 +200,8 @@ A tela não exige variáveis; opções em [frontend/V2 - front Studio/.env.examp
 | `/api/llm` | conexões com a LLM (admin) |
 | `/api/sessions` | conversas e mensagens |
 | `/api/rag` | `query` (pergunta), `upload` (validar PDF), `books`, `roll` (caos) |
+| `/api/admin/settings` | ajustes especiais (só admin): temperatura da volta do caos, saldo do DeepSeek, sons |
+| `/api/sounds` | sons de espera e resposta e o padrão de uso, para o front |
 | `/api/tesouro` | sorteio de tesouro, criaturas, NDs, histórico |
 
 Lista completa de rotas: Swagger em `http://localhost:8000/docs` (com `ENABLE_DOCS=true`).

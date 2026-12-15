@@ -17,16 +17,29 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ config, onAuthenticate
   const [signupOpen, setSignupOpen] = useState(false);
   const closeSignup = useCallback(() => setSignupOpen(false), []);
 
-  const handleGoogle = async (credential: string) => {
+  const [devEmail, setDevEmail] = useState('');
+  // Login local: o backend precisa permitir e a página precisa estar aberta no próprio computador
+  const devLoginVisible =
+    !!config?.devLogin && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+
+  const signIn = async (action: () => Promise<AuthUser>) => {
     setBusy(true);
     setError(null);
     try {
-      onAuthenticated(await authApiService.loginWithGoogle(credential, remember));
+      onAuthenticated(await action());
     } catch (err) {
       setError((err as Error).message);
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleGoogle = (credential: string) =>
+    signIn(() => authApiService.loginWithGoogle(credential, remember));
+
+  const handleDevLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (devEmail.trim()) void signIn(() => authApiService.devLogin(devEmail.trim(), remember));
   };
 
   return (
@@ -110,6 +123,35 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ config, onAuthenticate
                 onCredential={handleGoogle}
                 disabled={busy}
               />
+
+              {devLoginVisible && (
+                <form
+                  onSubmit={handleDevLogin}
+                  className="mt-5 p-3 rounded-lg border border-dashed border-amber-400/50 bg-amber-400/5 flex flex-col gap-2"
+                >
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[14px]">construction</span>
+                    Login local (sem Google) • só neste computador
+                  </span>
+                  <div className="flex gap-2">
+                    <input
+                      type="email"
+                      value={devEmail}
+                      onChange={(e) => setDevEmail(e.target.value)}
+                      placeholder="e-mail de uma conta existente ou de ADMIN_EMAILS"
+                      required
+                      disabled={busy}
+                      className="flex-1 bg-[#13131F] border border-[#34344E] focus:border-amber-400 rounded-lg px-3 py-2 text-xs text-[#F0EEF8] placeholder-[#8B87A8]/60 outline-none font-mono"
+                    />
+                    <button
+                      disabled={busy}
+                      className="px-3 py-2 rounded-lg bg-amber-400/15 border border-amber-400/50 text-amber-300 text-xs font-semibold cursor-pointer disabled:opacity-40"
+                    >
+                      Entrar
+                    </button>
+                  </div>
+                </form>
+              )}
 
               <label className="mt-5 flex items-center justify-center gap-2 text-xs cursor-pointer select-none">
                 <input

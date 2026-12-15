@@ -80,6 +80,9 @@ class Settings:
     # Cookie de sessão (HttpOnly). Em produção com HTTPS use COOKIE_SECURE=true.
     session_cookie_name: str = os.getenv("SESSION_COOKIE_NAME", "nimb_session")
     cookie_secure: bool = _bool("COOKIE_SECURE", False)
+    # Login local sem Google (desenvolvimento). Só funciona com COOKIE_SECURE=false e para
+    # requisições do próprio computador (127.0.0.1/::1, sem cabeçalhos de proxy). NUNCA em produção.
+    dev_login_enabled: bool = _bool("DEV_LOGIN_ENABLED", False)
     session_ttl_hours: int = int(os.getenv("SESSION_TTL_HOURS", "8"))
     remember_me_days: int = int(os.getenv("REMEMBER_ME_DAYS", "7"))
 
