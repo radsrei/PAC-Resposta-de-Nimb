@@ -16,6 +16,10 @@ export const authApiService = {
   loginWithGoogle: (credential: string, remember: boolean) =>
     http.post<AuthUser>('/api/auth/google', { credential, remember }),
 
+  /** Login local sem Google: só com DEV_LOGIN_ENABLED no backend e acessando por localhost. */
+  devLogin: (email: string, remember: boolean) =>
+    http.post<AuthUser>('/api/auth/dev-login', { email, remember }),
+
   /** Inscrição (nome + e-mail Google): a conta fica pendente até um admin aprovar. */
   signup: (name: string, email: string) =>
     http.post<{ message: string }>('/api/auth/signup', { name, email }),

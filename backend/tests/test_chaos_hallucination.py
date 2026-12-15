@@ -96,7 +96,7 @@ def test_regra_nimb_soma_a_volta_do_caos(fake_llm):
     result = _answer(hallucinate=True, chaos_round=True)
     assert result.llm.text == f"Abertura embaralhada.\n\n{BOOK_ANSWER}\n\nComplemento embaralhado."
     assert result.chaos_rounds == 1 and len(result.themes) == 2
-    assert fake_llm["calls"][-1]["temperature"] == chaos.CHAOS_ROUND_TEMPERATURE
+    assert fake_llm["calls"][-1]["temperature"] == chaos.CHAOS_TEMPERATURE_DEFAULT
 
 
 def test_sem_alucinacao_nao_ha_volta_do_caos(fake_llm):

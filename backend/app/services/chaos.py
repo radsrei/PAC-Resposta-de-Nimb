@@ -35,7 +35,8 @@ livro e resposta ficam entre eles sem passar por ela.
 
 Com a Regra Nimb ligada, a alucinação ganha mais uma volta, a "volta do caos" (`_chaos_round`):
 não melhora a resposta, só reescreve abertura e complemento misturando um segundo tema
-sorteado, com temperatura alta, para deixar a alucinação mais aleatória.
+sorteado, com a temperatura ajustada pelo admin (0,5 a 1,5; padrão 1,0), para deixar a
+alucinação mais aleatória.
 
 Há dois modos, escolhidos no front (botão "Regra Nimb"):
 
@@ -78,6 +79,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from app.core.config import settings
 from app.core.crypto import seal, unseal
 from app.core.exceptions import AppError
+from app.repositories import settings_repository
 from app.services import llm_client
 from app.services.llm_client import LLMError, LLMResult, LLMTimeoutError, Message
 
@@ -258,8 +260,34 @@ HALLUCINATION_THEMES: tuple[HallucinationTheme, ...] = (
     ),
 )
 
-# A volta do caos não revisa nada: temperatura alta só para variar mais o texto alucinado
-CHAOS_ROUND_TEMPERATURE = 1.5
+# A volta do caos não revisa nada: a temperatura só varia mais o texto alucinado.
+# Ajustável pelo admin (tela Ajustes especiais) de 0,5 a 1,5; acima disso o DeepSeek
+# tende a gerar texto ilegível (palavras inventadas, pontuação chinesa).
+CHAOS_TEMPERATURE_KEY = "chaos.round_temperature"
+CHAOS_TEMPERATURE_MIN = 0.5
+CHAOS_TEMPERATURE_MAX = 1.5
+CHAOS_TEMPERATURE_STEP = 0.1
+CHAOS_TEMPERATURE_DEFAULT = 1.0
+
+
+def chaos_round_temperature() -> float:
+    value = settings_repository.get(CHAOS_TEMPERATURE_KEY, CHAOS_TEMPERATURE_DEFAULT)
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return CHAOS_TEMPERATURE_DEFAULT
+    return min(CHAOS_TEMPERATURE_MAX, max(CHAOS_TEMPERATURE_MIN, value))
+
+
+def set_chaos_round_temperature(value: float, admin_email: str) -> float:
+    if not CHAOS_TEMPERATURE_MIN <= value <= CHAOS_TEMPERATURE_MAX:
+        raise AppError(
+            f"A temperatura da volta do caos vai de {CHAOS_TEMPERATURE_MIN} a {CHAOS_TEMPERATURE_MAX}."
+        )
+    value = round(round(value / CHAOS_TEMPERATURE_STEP) * CHAOS_TEMPERATURE_STEP, 1)
+    settings_repository.set(CHAOS_TEMPERATURE_KEY, value, admin_email)
+    logger.info("Admin %s ajustou a temperatura da volta do caos para %.1f", admin_email, value)
+    return value
 
 
 # --------------------------------------------------------------------------
@@ -452,7 +480,7 @@ def _chaos_round(
         f"PERGUNTA:\n{question}\n\n[ABERTURA]\n{opening}\n[COMPLEMENTO]\n{closing}"
     )
     messages = [{"role": "user", "content": instruction}]
-    hot = {**connection, "temperature": CHAOS_ROUND_TEMPERATURE}
+    hot = {**connection, "temperature": chaos_round_temperature()}
     text = llm_client.generate(hot, system=HALLUCINATION_SYSTEM, messages=messages, timeout=timeout).text
     return _parse_sections(text, "ABERTURA", "COMPLEMENTO")
 

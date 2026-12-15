@@ -11,13 +11,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.controllers import llm_controller
+from app.controllers import auth_controller, llm_controller
 from app.core.config import settings
 from app.core.exceptions import AppError, TooManyRequestsError
 from app.core.middleware import BodyLimitMiddleware, SecurityMiddleware
 from app.db.database import init_db
 from app.repositories import auth_repository, llm_repository
-from app.routers import admin, auth, health, llm, rag, sessions, treasure
+from app.routers import admin, auth, health, llm, rag, sessions, settings as settings_routes, treasure
 from app.services import chaos, retrieval, treasure_store
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:     [%(name)s] %(message)s")
@@ -32,6 +32,8 @@ async def lifespan(_: FastAPI):
     llm_controller.seed_from_env()
     threading.Thread(target=retrieval.warm_up, name="rag-warm-up", daemon=True).start()
     threading.Thread(target=treasure_store.prepare_all, name="treasure-prepare", daemon=True).start()
+    if auth_controller.dev_login_available():
+        logger.warning("DEV_LOGIN_ENABLED: login local sem Google ativo (só para 127.0.0.1). Não use em produção.")
     if not settings.google_client_id:
         logger.info("GOOGLE_CLIENT_ID não definido: login com Google desativado.")
     yield
@@ -91,3 +93,5 @@ app.include_router(llm.router)
 app.include_router(sessions.router)
 app.include_router(rag.router)
 app.include_router(treasure.router)
+app.include_router(settings_routes.router)
+app.include_router(settings_routes.sounds_router)

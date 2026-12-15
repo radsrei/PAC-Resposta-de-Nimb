@@ -27,6 +27,7 @@ PUBLIC_ROUTES = {
     ("POST", "/api/auth/google"),
     ("POST", "/api/auth/signup"),  # inscrição: só cria conta pendente, sem sessão
     ("POST", "/api/auth/logout"),
+    ("POST", "/api/auth/dev-login"),  # login local: desligado (404) fora de DEV_LOGIN_ENABLED + 127.0.0.1
 }
 
 

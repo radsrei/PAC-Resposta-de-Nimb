@@ -3,6 +3,7 @@ Rotas de autenticação. O único método de login é o Google.
 
 GET    /api/auth/config            -> configuração pública (Client ID do Google)
 POST   /api/auth/google            -> login com Google (ID token)
+POST   /api/auth/dev-login         -> login local sem Google (só DEV_LOGIN_ENABLED, só do próprio computador)
 POST   /api/auth/signup            -> inscrição (nome + e-mail Google), fica pendente
 POST   /api/auth/logout            -> encerra a sessão atual
 POST   /api/auth/logout-all        -> encerra as outras sessões do usuário
@@ -20,10 +21,12 @@ from app.controllers import auth_controller
 from app.controllers.auth_controller import LoginResult
 from app.core.config import settings
 from app.core.deps import CurrentUser, get_current_user
+from app.core.exceptions import NotFoundError
 from app.core.rate_limit import client_ip, limit_auth
 from app.core.security import hash_token
 from app.schemas.auth import (
     AuthConfigOut,
+    DevLoginPayload,
     GoogleLoginPayload,
     MessageOut,
     SignupPayload,
@@ -68,6 +71,34 @@ def login_google(payload: GoogleLoginPayload, request: Request, response: Respon
     result = auth_controller.login_google(
         payload.credential, payload.remember,
         client_ip(request), request.headers.get("user-agent"),
+    )
+    _set_session_cookie(response, result)
+    return result.user
+
+
+_LOOPBACK = {"127.0.0.1", "::1"}
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
+# Qualquer um destes indica que a requisição passou por um proxy (Caddy, Cloudflare): não é local
+_PROXY_HEADERS = ("x-forwarded-for", "x-real-ip", "forwarded", "cf-connecting-ip")
+
+
+def _is_local_request(request: Request) -> bool:
+    host = (request.headers.get("host") or "").rsplit(":", 1)[0].lower()
+    return (
+        request.client is not None
+        and request.client.host in _LOOPBACK
+        and host in _LOCAL_HOSTS
+        and not any(request.headers.get(h) for h in _PROXY_HEADERS)
+    )
+
+
+@router.post("/dev-login", response_model=UserOut, dependencies=[Depends(limit_auth)])
+def dev_login(payload: DevLoginPayload, request: Request, response: Response):
+    # Desligado, em HTTPS ou fora do próprio computador: a rota responde como se não existisse
+    if not auth_controller.dev_login_available() or not _is_local_request(request):
+        raise NotFoundError("Not Found")
+    result = auth_controller.dev_login(
+        payload.email, payload.remember, client_ip(request), request.headers.get("user-agent"),
     )
     _set_session_cookie(response, result)
     return result.user

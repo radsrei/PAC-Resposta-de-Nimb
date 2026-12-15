@@ -4,6 +4,7 @@ import { adminApiService, authApiService } from '../../services/authApi';
 import { AcknowledgmentsModal } from '../modals/AcknowledgmentsModal';
 import { isChaosSoundEnabled, setChaosSoundEnabled } from '../../services/chaosSound';
 import { ToggleSwitch } from '../layout/ToggleSwitch';
+import { CrownIcon } from '../admin/CrownIcon';
 
 interface AccountScreenProps {
   user: AuthUser;
@@ -11,6 +12,8 @@ interface AccountScreenProps {
   onLogout: () => void;
   onAccountDeleted: () => void;
   onBack: () => void;
+  /** Abre a tela Ajustes especiais (só aparece para administradores). */
+  onOpenAdminSettings: () => void;
 }
 
 const inputClass =
@@ -359,6 +362,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
   onLogout,
   onAccountDeleted,
   onBack,
+  onOpenAdminSettings,
 }) => {
   const [name, setName] = useState(user.name);
   const [profileFeedback, setProfileFeedback] = useState<Feedback>(null);
@@ -419,13 +423,25 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
             <span className="material-symbols-outlined text-[16px]">arrow_back</span>
             Voltar ao terminal
           </button>
-          <button
-            onClick={onLogout}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#181827] hover:bg-red-500/10 border border-red-500/30 text-xs font-mono text-red-300 cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-[16px]">logout</span>
-            Sair
-          </button>
+          <div className="flex items-center gap-2">
+            {user.role === 'admin' && (
+              <button
+                onClick={onOpenAdminSettings}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#181827] hover:bg-[#222236] border border-[#39D98A]/30 text-xs font-mono text-[#39D98A] cursor-pointer transition-all hover:scale-102 active:scale-98"
+                title="Ajustes especiais (somente administradores)"
+              >
+                <CrownIcon className="w-4 h-4" />
+                <span className="hidden sm:inline">Ajustes especiais</span>
+              </button>
+            )}
+            <button
+              onClick={onLogout}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#181827] hover:bg-red-500/10 border border-red-500/30 text-xs font-mono text-red-300 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[16px]">logout</span>
+              Sair
+            </button>
+          </div>
         </div>
 
         <div>

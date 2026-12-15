@@ -3,6 +3,7 @@ import { Header } from './components/layout/Header';
 import { Sidebar } from './components/layout/Sidebar';
 import { ChatArea } from './components/chat/ChatArea';
 import { AccountScreen } from './components/auth/AccountScreen';
+import { AdminSettingsScreen } from './components/admin/AdminSettingsScreen';
 import { PdfUploadModal } from './components/modals/PdfUploadModal';
 import { LlmConnectionModal } from './components/modals/LlmConnectionModal';
 import { TreasureModal } from './components/modals/TreasureModal';
@@ -23,7 +24,7 @@ import { llmApiService } from './services/llmApi';
 import { sessionApiService } from './services/sessionApi';
 import { DEFAULT_CHAOS_LEVEL } from './chaosLevels';
 import { ConfettiBurst, DURATION_MS as CONFETTI_MS } from './components/chat/ConfettiBurst';
-import { playChaosSound, preloadChaosSounds, stopChaosSound } from './services/chaosSound';
+import { loadChaosSoundConfig, playChaosSound, stopChaosSound } from './services/chaosSound';
 import { ApiError } from './services/http';
 
 const formatTime = (date: Date) =>
@@ -215,8 +216,9 @@ export default function Terminal({ user, onUserChange, onLogout, onSignedOut }: 
     }
   }, []);
 
+  // Sons, volume e padrão de uso definidos pelo admin (carrega e pré-carrega os áudios)
   useEffect(() => {
-    preloadChaosSounds();
+    void loadChaosSoundConfig();
   }, []);
 
   // Giro rápido (SPIRAL_MS) e, ao terminar, confetes; nada disso segura a resposta na tela.
@@ -451,6 +453,9 @@ export default function Terminal({ user, onUserChange, onLogout, onSignedOut }: 
             canAsk={canAsk}
           />
         </div>
+      ) : currentScreen === 'admin-settings' && user.role === 'admin' ? (
+        /* SCREEN 2b: AJUSTES ESPECIAIS (coroa em Minha conta, só administradores) */
+        <AdminSettingsScreen onBack={() => setCurrentScreen('account')} />
       ) : (
         /* SCREEN 2: MINHA CONTA (perfil, sessões, admin) */
         <AccountScreen
@@ -459,6 +464,7 @@ export default function Terminal({ user, onUserChange, onLogout, onSignedOut }: 
           onLogout={onLogout}
           onAccountDeleted={onSignedOut}
           onBack={() => setCurrentScreen('terminal')}
+          onOpenAdminSettings={() => setCurrentScreen('admin-settings')}
         />
       )}
 

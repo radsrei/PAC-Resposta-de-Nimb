@@ -29,9 +29,14 @@
 	request_body @upload {
 		max_size 100MB
 	}
+	# Efeito sonoro enviado pelo admin (tela Ajustes especiais): até 2 MB + margem
+	@soundUpload path /api/admin/settings/sounds/files
+	request_body @soundUpload {
+		max_size 3MB
+	}
 	# Demais rotas: o maior corpo legítimo é um prompt de 4000 caracteres (~48 KB
 	# com escapes). O mesmo limite vale na API (app/core/middleware.py)
-	@notUpload not path /api/rag/upload
+	@notUpload not path /api/rag/upload /api/admin/settings/sounds/files
 	request_body @notUpload {
 		max_size 128KB
 	}
