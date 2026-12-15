@@ -81,6 +81,45 @@ def generate(
     )
 
 
+BALANCE_TIMEOUT = 10.0
+
+
+def get_balance(connection: dict[str, Any]) -> dict[str, Any]:
+    """Saldo da conta DeepSeek da conexão (GET /user/balance), com a mesma chave das perguntas."""
+    api_key = connection.get("api_key")
+    if not api_key:
+        raise LLMError(f"A conexão '{connection['name']}' não possui API key configurada.")
+    base_url = (connection.get("base_url") or DEEPSEEK.default_base_url).rstrip("/")
+    try:
+        response = httpx.get(
+            f"{base_url}/user/balance", headers={"Authorization": f"Bearer {api_key}"}, timeout=BALANCE_TIMEOUT,
+        )
+    except httpx.TimeoutException as exc:
+        raise LLMTimeoutError("Tempo esgotado consultando o saldo do DeepSeek.") from exc
+    except httpx.HTTPError as exc:
+        raise LLMError(f"Não foi possível conectar em {base_url}: {exc}") from exc
+    if response.status_code == 401:
+        raise LLMError("API key do DeepSeek inválida.")
+    if response.status_code >= 400:
+        raise LLMError(f"O DeepSeek retornou HTTP {response.status_code}: {_error_detail(response)}")
+    try:
+        data = response.json()
+        return {
+            "available": bool(data["is_available"]),
+            "balances": [
+                {
+                    "currency": info["currency"],
+                    "total": info["total_balance"],
+                    "granted": info.get("granted_balance", "0"),
+                    "topped_up": info.get("topped_up_balance", "0"),
+                }
+                for info in data.get("balance_infos", [])
+            ],
+        }
+    except (ValueError, KeyError, TypeError) as exc:
+        raise LLMError(f"Formato de saldo inesperado: {response.text[:300]}") from exc
+
+
 # --------------------------------------------------------------------------
 # HTTP
 # --------------------------------------------------------------------------

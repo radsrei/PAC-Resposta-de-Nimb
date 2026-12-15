@@ -14,6 +14,9 @@ Tabelas:
 - treasure_rolls:        sorteios de tesouro de cada usuário (entrada e resultado)
 - message_usage:         mensagens enviadas por usuário e por dia (limite diário e uso total);
                          independe das conversas, então apagar uma conversa não devolve o uso
+- app_settings:          ajustes especiais da tela de admin (chave -> valor em JSON), como a
+                         temperatura da volta do caos e o padrão dos efeitos sonoros
+- sound_effects:         efeitos sonoros enviados pelos admins (o arquivo fica em data/sounds)
 
 Segurança: todas as consultas usam parâmetros (`?`). Nenhum valor vindo do
 usuário é concatenado em SQL, o que impede SQL injection.
@@ -135,6 +138,24 @@ CREATE TABLE IF NOT EXISTS message_usage (
     day         TEXT NOT NULL,  -- AAAA-MM-DD no fuso horário do servidor
     count       INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0),
     PRIMARY KEY (user_email, day)
+);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+    key         TEXT PRIMARY KEY,
+    value       TEXT NOT NULL,  -- JSON
+    updated_by  TEXT,
+    updated_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sound_effects (
+    id          TEXT PRIMARY KEY,
+    category    TEXT NOT NULL CHECK (category IN ('waiting', 'answer')),
+    name        TEXT NOT NULL,
+    filename    TEXT NOT NULL UNIQUE,
+    media_type  TEXT NOT NULL,
+    size_bytes  INTEGER NOT NULL,
+    created_by  TEXT,
+    created_at  TEXT NOT NULL
 );
 """
 

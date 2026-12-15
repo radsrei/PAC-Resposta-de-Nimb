@@ -82,7 +82,7 @@ export interface OperatorProfile {
   avatarUrl?: string;
 }
 
-export type ScreenView = 'terminal' | 'account';
+export type ScreenView = 'terminal' | 'account' | 'admin-settings';
 
 // ---------------------------------------------------------------------------
 // Autenticação (backend: /api/auth e /api/admin)
@@ -121,6 +121,8 @@ export interface Allowlist {
 
 export interface AuthConfig {
   googleClientId: string | null;
+  /** Login local sem Google (DEV_LOGIN_ENABLED no backend; só funciona no próprio computador). */
+  devLogin?: boolean;
 }
 
 // ---------------------------------------------------------------------------

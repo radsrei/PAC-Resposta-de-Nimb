@@ -85,8 +85,12 @@ def public_user(
     }
 
 
+def dev_login_available() -> bool:
+    return settings.dev_login_enabled and not settings.cookie_secure
+
+
 def auth_config() -> dict[str, Any]:
-    return {"google_client_id": settings.google_client_id}
+    return {"google_client_id": settings.google_client_id, "dev_login": dev_login_available()}
 
 
 # ---------------------------------------------------------------------------
@@ -124,6 +128,31 @@ def _start_session(user: dict[str, Any], remember: bool, ip: str, user_agent: st
 # ---------------------------------------------------------------------------
 # Fluxos
 # ---------------------------------------------------------------------------
+def dev_login(email: str, remember: bool, ip: str, user_agent: str | None) -> LoginResult:
+    """Login local sem Google (DEV_LOGIN_ENABLED). A rota só chama isto para requisições locais.
+
+    Entra só em contas que já existem e estão liberadas; a única conta criada aqui é a de um
+    e-mail de ADMIN_EMAILS, que entraria de qualquer forma pelo Google.
+    """
+    auth_repository.purge_expired()
+    email = email.strip().lower()
+    user = user_repository.get(email)
+    if user is None:
+        if email not in settings.admin_emails:
+            raise ForbiddenError("Login local: só contas já existentes ou e-mails de ADMIN_EMAILS.")
+        user = user_repository.create(email, email.split("@")[0], "admin")
+    if not user["is_active"]:
+        raise ForbiddenError("Conta desativada. Procure um administrador.")
+    if user["role"] != "admin" and user["email"] in settings.admin_emails:
+        user = user_repository.update(user["email"], {"role": "admin"})
+    if user["role"] == "pending":
+        raise ForbiddenError(PENDING)
+    if not is_allowed(user["email"], user["role"]):
+        raise ForbiddenError(NOT_ALLOWED)
+    logger.warning("LOGIN LOCAL SEM GOOGLE (DEV_LOGIN_ENABLED): %s a partir de %s", user["email"], ip)
+    return _start_session(user, remember, ip, user_agent)
+
+
 def login_google(credential: str, remember: bool, ip: str, user_agent: str | None) -> LoginResult:
     auth_repository.purge_expired()
     identity = verify_google_credential(credential)

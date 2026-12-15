@@ -78,7 +78,7 @@ def test_sem_google_client_id_o_login_fica_desativado(monkeypatch):
 def test_config_publica_expoe_so_o_client_id(client):
     response = client.get("/api/auth/config")
     assert response.status_code == 200
-    assert response.json() == {"googleClientId": settings.google_client_id}
+    assert response.json() == {"googleClientId": settings.google_client_id, "devLogin": False}
 
 
 def test_login_cria_sessao_em_cookie_httponly_strict(client):

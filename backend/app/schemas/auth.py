@@ -10,6 +10,12 @@ from app.schemas.base import CamelModel
 
 class AuthConfigOut(CamelModel):
     google_client_id: str | None
+    dev_login: bool = False  # login local sem Google disponível (DEV_LOGIN_ENABLED)
+
+
+class DevLoginPayload(CamelModel):
+    email: str = Field(..., min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
+    remember: bool = False
 
 
 class GoogleLoginPayload(CamelModel):

@@ -2,15 +2,21 @@
  * Avisos sonoros da alucinação de Nimb.
  *
  * Cada evento tem uma lista de sons; a cada vez, um deles é sorteado (sem repetir
- * o último que tocou, quando há mais de um). Para incluir sons, coloque os arquivos
- * em `public/sounds/` e acrescente os caminhos na lista do evento abaixo, ou defina
- * a variável no `.env.local` com os caminhos separados por vírgula
+ * o último que tocou, quando há mais de um). A lista vem do servidor (GET /api/sounds),
+ * mantida pelo admin na tela Ajustes especiais: sons de espera (hallucinationThinking)
+ * e de resposta (hallucinationReveal), o volume e se o som começa ligado.
+ *
+ * Sem servidor (modo simulado ou API fora do ar) valem as listas abaixo ou as variáveis do
+ * `.env.local`, com os caminhos separados por vírgula
  * (ex.: VITE_SOUND_HALLUCINATION_REVEAL=/sounds/risada-1.mp3,/sounds/risada-2.mp3).
- * A variável, quando preenchida, substitui a lista do código. Lista vazia = silêncio.
+ * Lista vazia = silêncio.
  *
  * Um som nunca se sobrepõe a outro: antes de tocar, os que estiverem tocando são
  * encerrados com fade-out (FADE_MS). Com `loop`, o som repete até `stopChaosSound`.
  */
+
+import { API_BASE } from './http';
+import { soundConfigApi } from './settingsApi';
 
 export type ChaosSoundEvent =
   | 'hallucinationThinking' // o dado caiu: começa o "pensamento" laranja
@@ -45,7 +51,7 @@ const envOrDefault = (value: string | undefined, fallback: string[]): string[] =
   return list.length > 0 ? list : fallback;
 };
 
-const SOUND_SOURCES: Record<ChaosSoundEvent, string[]> = {
+let SOUND_SOURCES: Record<ChaosSoundEvent, string[]> = {
   hallucinationThinking: envOrDefault(
     import.meta.env.VITE_SOUND_HALLUCINATION_THINKING,
     DEFAULT_SOUNDS.hallucinationThinking
@@ -56,7 +62,7 @@ const SOUND_SOURCES: Record<ChaosSoundEvent, string[]> = {
   ),
 };
 
-const VOLUME = 0.6;
+let VOLUME = 0.6;
 const FADE_MS = 300;
 const FADE_STEP_MS = 30;
 const cache = new Map<string, HTMLAudioElement>();
@@ -78,18 +84,44 @@ const pickSound = (event: ChaosSoundEvent): string | undefined => {
   return src;
 };
 
-// Preferência do usuário (tela Minha conta), lembrada neste navegador. Padrão: desligado.
+// Preferência do usuário (tela Minha conta), lembrada neste navegador. Sem escolha,
+// vale o padrão definido pelo admin (começa desligado até o servidor responder).
 const ENABLED_STORAGE_KEY = 'nimb:chaos-sound';
 
-const readEnabled = (): boolean => {
+const readStoredChoice = (): boolean | null => {
   try {
-    return localStorage.getItem(ENABLED_STORAGE_KEY) === 'on';
+    const value = localStorage.getItem(ENABLED_STORAGE_KEY);
+    return value === 'on' ? true : value === 'off' ? false : null;
   } catch {
-    return false;
+    return null;
   }
 };
 
-let enabled = readEnabled();
+let enabled = readStoredChoice() ?? false;
+
+// Arquivos enviados pelo admin vêm da API: com VITE_BACKEND_URL, o caminho precisa do endereço dela
+const resolveUrl = (url: string) => (url.startsWith('/api/') ? `${API_BASE}${url}` : url);
+
+/**
+ * Carrega do servidor os sons, o volume e o padrão de uso (ligado/desligado) definidos pelo admin.
+ * Falha (sem login, API fora do ar, modo simulado) mantém as listas locais.
+ */
+export const loadChaosSoundConfig = async (): Promise<void> => {
+  if (import.meta.env.VITE_USE_MOCK === 'true') return;
+  try {
+    const config = await soundConfigApi.get();
+    SOUND_SOURCES = {
+      hallucinationThinking: config.waiting.map((s) => resolveUrl(s.url)),
+      hallucinationReveal: config.answer.map((s) => resolveUrl(s.url)),
+    };
+    VOLUME = Math.min(Math.max(config.volume, 0), 100) / 100;
+    cache.forEach((audio) => (audio.volume = VOLUME));
+    enabled = readStoredChoice() ?? config.defaultEnabled;
+    preloadChaosSounds();
+  } catch {
+    // mantém as listas locais
+  }
+};
 
 export const isChaosSoundEnabled = () => enabled;
 
