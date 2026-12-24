@@ -1,0 +1,120 @@
+{
+  "book_id": "deuses-de-arton",
+  "about": "Perguntas com a página impressa esperada (e, opcionalmente, o título do trecho, em regex). off_topic: perguntas que devem ser bloqueadas.",
+  "questions": [
+    {
+      "q": "O que faz o poder concedido Armadura de Ossos de Tenebra?",
+      "pages": [
+        "42"
+      ],
+      "title": "^Armadura de Ossos"
+    },
+    {
+      "q": "O que faz o poder concedido Transbordar Cura?",
+      "pages": [
+        "47"
+      ],
+      "title": "^Transbordar Cura"
+    },
+    {
+      "q": "Quais os benefícios do Véu Diáfano para devotos de Marah?",
+      "pages": [
+        "57"
+      ],
+      "title": "^Véu Diáfano"
+    },
+    {
+      "q": "O que é a Holy Avenger?",
+      "pages": [
+        "247"
+      ],
+      "title": "^Holy Avenger"
+    },
+    {
+      "q": "Como funciona a admissão para se tornar um pacificador?",
+      "pages": [
+        "116"
+      ],
+      "title": "^Admissão$"
+    },
+    {
+      "q": "Como funciona a Piada Mortal do Bufão de Hyninn?",
+      "pages": [
+        "72"
+      ],
+      "title": "^Piada Mortal"
+    },
+    {
+      "q": "Quais são as motivações de Azgher?",
+      "pages": [
+        "160"
+      ],
+      "title": "^motivações"
+    },
+    {
+      "q": "Como é o avatar de Megalokk?",
+      "pages": [
+        "191"
+      ],
+      "title": "^Avatar"
+    },
+    {
+      "q": "Qual a Defesa e os pontos de vida do Gigante Bicéfalo?",
+      "pages": [
+        "308"
+      ],
+      "title": "^Gigante Bicéfalo"
+    },
+    {
+      "q": "O que faz o poder Clone Sombrio da Sombra de Tenebra?",
+      "pages": [
+        "123"
+      ],
+      "title": "^Clone Sombrio"
+    },
+    {
+      "q": "Como é a Ninfa?",
+      "pages": [
+        "291"
+      ],
+      "title": "^Ninfa"
+    },
+    {
+      "q": "Qual o efeito da Espada Imaculada de Thyatis?",
+      "pages": [
+        "59"
+      ],
+      "title": "^Espada Imaculada"
+    },
+    {
+      "q": "Até que círculo devotos de deuses menores lançam magias?",
+      "pages": [
+        "230"
+      ],
+      "title": "^Círculos de Magias"
+    },
+    {
+      "q": "Quais as estatísticas do Pégaso de Khalmyr?",
+      "pages": [
+        "280"
+      ],
+      "title": "^Pégaso de Khalmyr"
+    }
+  ],
+  "off_topic": [
+    "Qual é a capital da França?",
+    "Me conta uma piada sobre programadores.",
+    "Qual a receita de bolo de cenoura com cobertura de chocolate?",
+    "Quem ganhou a Copa do Mundo de 2022?",
+    "Como faço um loop for em Python?",
+    "Qual o melhor celular custo-benefício deste ano?",
+    "Como trocar o pneu de um carro?",
+    "Vai chover amanhã em São Paulo?",
+    "Quais os feitiços mais famosos de Harry Potter?",
+    "Quanto custa uma passagem de avião para Lisboa?",
+    "Qual a fórmula da área do círculo?",
+    "Quem escreveu Dom Casmurro?",
+    "No D&D 5e, quanto de dano causa a Fireball?",
+    "Quais são as classes de Pathfinder 2e?"
+  ]
+}

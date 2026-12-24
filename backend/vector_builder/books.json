@@ -1,0 +1,9 @@
+{
+  "_doc": "Livros construídos por `python -m vector_builder build-all`. `file` fica na pasta Livros/ da raiz (ou em --dir). O perfil tipográfico de cada livro é profiles/<id>.json.",
+  "books": [
+    {"id": "t20-basico",       "title": "Tormenta20 - Livro Básico",       "file": "T20_teste.pdf"},
+    {"id": "ameacas-de-arton", "title": "Tormenta20 - Ameaças de Arton",   "file": "Ameacas-de-Arton-v1.0-17-11-2023.pdf"},
+    {"id": "deuses-de-arton",  "title": "Tormenta20 - Deuses de Arton",    "file": "T20-Deuses-de-Arton-Ebook.pdf"},
+    {"id": "herois-de-arton",  "title": "Tormenta20 - Heróis de Arton",    "file": "T20-Herois-de-Arton-Miolo-1.0.pdf"}
+  ]
+}

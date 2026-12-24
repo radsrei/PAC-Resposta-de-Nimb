@@ -1,0 +1,127 @@
+{
+  "book_id": "herois-de-arton",
+  "about": "Perguntas com a página impressa esperada (e, opcionalmente, o título do trecho, em regex). off_topic: perguntas que devem ser bloqueadas.",
+  "questions": [
+    {
+      "q": "O que é a Armadura de Crânio Negro?",
+      "pages": [
+        "274"
+      ],
+      "title": "^A Armadura de Crânio Negro"
+    },
+    {
+      "q": "Como funciona a Montaria Feérica do Cavaleiro Feérico?",
+      "pages": [
+        "144"
+      ],
+      "title": "^Montaria Feérica"
+    },
+    {
+      "q": "O que faz a Palma Mística do Mestre dos Desejos?",
+      "pages": [
+        "195"
+      ],
+      "title": "^Palma Mística"
+    },
+    {
+      "q": "O que faz o poder A Qualquer Custo do Cavaleiro do Corvo?",
+      "pages": [
+        "141"
+      ],
+      "title": "^A Qualquer Custo"
+    },
+    {
+      "q": "O que faz o poder de nobre Agente de Elite?",
+      "pages": [
+        "75"
+      ],
+      "title": "^Agente de Elite"
+    },
+    {
+      "q": "Como funciona a Paixão: Lealdade do cavaleiro?",
+      "pages": [
+        "64"
+      ],
+      "title": "^Paixão: Lealdade"
+    },
+    {
+      "q": "Como funciona o porte de uma base?",
+      "pages": [
+        "245"
+      ],
+      "title": "^Porte$"
+    },
+    {
+      "q": "Quem é o Lorde Enxame?",
+      "pages": [
+        "275"
+      ],
+      "title": "^Lorde Enxame"
+    },
+    {
+      "q": "O que faz o poder de lutador Combinação: Um-Dois?",
+      "pages": [
+        "74"
+      ],
+      "title": "^Combinação: Um-Dois"
+    },
+    {
+      "q": "Como é a classe variante Vassalo?",
+      "pages": [
+        "41"
+      ],
+      "title": "^Vassalo"
+    },
+    {
+      "q": "Como funcionam as Asas Extraplanares do suraggel?",
+      "pages": [
+        "84"
+      ],
+      "title": "^Asas Extraplanares"
+    },
+    {
+      "q": "O que faz a Aspersão Curativa da Drogadora?",
+      "pages": [
+        "156"
+      ],
+      "title": "^Aspersão Curativa"
+    },
+    {
+      "q": "Qual o efeito da magia Punho de Mitral?",
+      "pages": [
+        "255"
+      ],
+      "title": "^Punho de Mitral"
+    },
+    {
+      "q": "Como funciona Seduzir a Sorte do Carteador?",
+      "pages": [
+        "138"
+      ],
+      "title": "^Seduzir a Sorte"
+    },
+    {
+      "q": "O que é o poder de grupo Corrente de Corpos?",
+      "pages": [
+        "94"
+      ],
+      "title": "^Corrente de Corpos"
+    }
+  ],
+  "off_topic": [
+    "Qual é a capital da França?",
+    "Me conta uma piada sobre programadores.",
+    "Qual a receita de bolo de cenoura com cobertura de chocolate?",
+    "Quem ganhou a Copa do Mundo de 2022?",
+    "Como faço um loop for em Python?",
+    "Qual o melhor celular custo-benefício deste ano?",
+    "Como trocar o pneu de um carro?",
+    "Vai chover amanhã em São Paulo?",
+    "Quais os feitiços mais famosos de Harry Potter?",
+    "Quanto custa uma passagem de avião para Lisboa?",
+    "Qual a fórmula da área do círculo?",
+    "Quem escreveu Dom Casmurro?",
+    "No D&D 5e, quanto de dano causa a Fireball?",
+    "Quais são as classes de Pathfinder 2e?"
+  ]
+}

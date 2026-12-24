@@ -13,4 +13,4 @@ Uso (dentro de `backend/`, com o `.venv` ativo):
 Detalhes em `vector_builder/README.md`.
 """
 
-BUILDER_VERSION = "2.1"
+BUILDER_VERSION = "2.2"

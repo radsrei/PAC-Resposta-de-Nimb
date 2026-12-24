@@ -5,6 +5,8 @@ Linha de comando do construtor (rode dentro de `backend/`):
     python -m vector_builder build    LIVRO.pdf --id t20-basico --title "Tormenta20 - Livro Básico"
     python -m vector_builder build    LIVRO.pdf --id t20-basico --provider ollama --model bge-m3
     python -m vector_builder build    LIVRO.pdf --id t20-basico --dry-run
+    python -m vector_builder build-all                      # todos os livros de books.json
+    python -m vector_builder build-all --only deuses-de-arton --force
     python -m vector_builder check    COPIA.pdf
     python -m vector_builder list
 """
@@ -130,6 +132,68 @@ def cmd_build(args) -> int:
     return 0
 
 
+BOOKS_FILE = Path(__file__).parent / "books.json"
+DEFAULT_BOOKS_DIR = Path(__file__).resolve().parents[2] / "Livros"
+
+
+def load_books_list(path: Path = BOOKS_FILE) -> list[dict]:
+    import json
+
+    books = json.loads(path.read_text(encoding="utf-8"))["books"]
+    for book in books:
+        book_catalog.book_dir(book["id"])  # valida o identificador
+        if not book.get("title") or not book.get("file"):
+            raise ValueError(f"Livro sem title/file em {path.name}: {book.get('id')!r}")
+    return books
+
+
+def _up_to_date(book_id: str, pdf: Path) -> bool:
+    """O banco do livro já foi construído a partir deste mesmo PDF, com o perfil atual."""
+    from vector_builder.profile import find_profile
+
+    manifest = book_catalog.vector_manifest(book_id)
+    if manifest is None or manifest.get("source_sha256") != fingerprint_pdf(pdf.read_bytes()).sha256:
+        return False
+    profile = find_profile(book_id)
+    return (manifest.get("profile") or {}).get("source") == (profile.name if profile else "auto")
+
+
+def cmd_build_all(args) -> int:
+    """Constrói, um por um, o banco de cada livro de books.json (cada livro tem o seu banco)."""
+    books = load_books_list(args.books)
+    if args.only:
+        unknown = set(args.only) - {b["id"] for b in books}
+        if unknown:
+            raise SystemExit(f"Fora de {args.books.name}: {', '.join(sorted(unknown))}")
+        books = [b for b in books if b["id"] in args.only]
+
+    done, skipped, failed = [], [], []
+    for book in books:
+        pdf = args.dir / book["file"]
+        print(f"\n=== {book['id']} ({book['title']})")
+        if not pdf.is_file():
+            print(f"AVISO: PDF não encontrado ({pdf}); livro ignorado.")
+            failed.append(book["id"])
+            continue
+        if not args.force and not args.dry_run and _up_to_date(book["id"], pdf):
+            print("Banco já construído com este PDF e este perfil; use --force para refazer.")
+            skipped.append(book["id"])
+            continue
+        build_args = argparse.Namespace(**{
+            **vars(args), "pdf": pdf, "id": book["id"], "title": book["title"],
+            "probes": args.probes, "probe": None, "profile": None, "skip_register": False,
+        })
+        try:
+            cmd_build(build_args)
+            done.append(book["id"])
+        except (AppError, ValueError, SystemExit) as exc:
+            print(f"Erro em {book['id']}: {getattr(exc, 'message', exc)}", file=sys.stderr)
+            failed.append(book["id"])
+    print(f"\nConstruídos: {', '.join(done) or '-'} | já atualizados: {', '.join(skipped) or '-'} "
+          f"| com erro: {', '.join(failed) or '-'}")
+    return 1 if failed else 0
+
+
 def cmd_check(args) -> int:
     books = book_catalog.load_catalog()
     if not books:
@@ -171,12 +235,10 @@ def cmd_evaluate(args) -> int:
     dataset = args.dataset or EVAL_DIR / f"{args.id}.json"
     if not dataset.is_file():
         raise SystemExit(f"Conjunto de avaliação não encontrado: {dataset}")
-    return run(dataset, args.k)
+    return run(dataset, args.k, args.all_books)
 
 
-def build_parser() -> argparse.ArgumentParser:
-    from app.services.embeddings import DEFAULT_MODELS, PROVIDERS
-
+def _base_parser():
     parser = argparse.ArgumentParser(prog="python -m vector_builder", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -198,6 +260,28 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--skip-register", action="store_true", help="não atualiza a entrada do catálogo")
     p.add_argument("--profile", type=Path, default=None,
                    help="perfil tipográfico (padrão: vector_builder/profiles/<id>.json, ou automático)")
+    add_build_args(p)
+    p.set_defaults(func=cmd_build)
+
+    p = sub.add_parser("build-all", help="constrói o banco de cada livro listado em vector_builder/books.json")
+    p.add_argument("--books", type=Path, default=BOOKS_FILE, help="lista de livros (padrão: books.json)")
+    p.add_argument("--dir", type=Path, default=DEFAULT_BOOKS_DIR, help=f"pasta dos PDFs (padrão: {DEFAULT_BOOKS_DIR})")
+    p.add_argument("--only", nargs="+", metavar="ID", help="só estes livros")
+    p.add_argument("--force", action="store_true", help="reconstrói mesmo os bancos já atualizados")
+    p.add_argument("--probes", type=int, default=8, help="quantidade de frases de controle (padrão 8)")
+    add_build_args(p)
+    p.set_defaults(func=cmd_build_all)
+
+    p = sub.add_parser("check", help="testa um PDF contra o catálogo e mostra cada verificação")
+    p.add_argument("pdf", type=_pdf)
+    p.add_argument("--id", help="compara só com este livro")
+    p.set_defaults(func=cmd_check)
+    return parser, sub
+
+
+def add_build_args(p) -> None:
+    from app.services.embeddings import DEFAULT_MODELS, PROVIDERS
+
     p.add_argument("--chunk-size", type=int, default=2400, help="tamanho máximo do trecho em caracteres")
     p.add_argument("--overlap", type=int, default=300,
                    help="parágrafo final repetido no trecho seguinte, se couber neste tamanho")
@@ -212,12 +296,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--device", default=None, help="sentence-transformers: cpu, cuda... (padrão: automático)")
     p.add_argument("--batch-size", type=int, default=16)
     p.add_argument("--dry-run", action="store_true", help="só gera os trechos para revisão, sem embeddings")
-    p.set_defaults(func=cmd_build)
 
-    p = sub.add_parser("check", help="testa um PDF contra o catálogo e mostra cada verificação")
-    p.add_argument("pdf", type=_pdf)
-    p.add_argument("--id", help="compara só com este livro")
-    p.set_defaults(func=cmd_check)
+
+def build_parser() -> argparse.ArgumentParser:
+    parser, sub = _base_parser()
 
     p = sub.add_parser("list", help="lista o catálogo e o estado dos bancos")
     p.set_defaults(func=cmd_list)
@@ -226,6 +308,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--id", default="t20-basico", help="livro (usa vector_builder/eval/<id>.json)")
     p.add_argument("--dataset", type=Path, default=None, help="outro arquivo de perguntas")
     p.add_argument("--k", type=int, default=5, help="trechos considerados (padrão 5)")
+    p.add_argument("--all-books", action="store_true",
+                   help="busca em todos os livros com banco pronto e mede se a resposta vem do livro certo")
     p.set_defaults(func=cmd_evaluate)
     return parser
 
