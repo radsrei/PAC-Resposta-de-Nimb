@@ -75,7 +75,7 @@ O acesso de outros aparelhos é bloqueado em três camadas:
 
 ### Sem deploy
 
-- O deploy automático (`.github/workflows/cd.yml`) só roda a cada **push no `main`**. Trabalhando nesta branch ou na `develop`, nada é publicado.
+- **O deploy automático foi removido:** o `.github/workflows/cd.yml` não existe mais. O GitHub Actions só roda o CI (testes, lint, build e auditoria) em PRs e em push para `develop` e `main`, e nada é publicado na AWS. Para reativar o deploy, recupere o arquivo do histórico (`git checkout <commit-anterior> -- .github/workflows/cd.yml`) e volte o `workflow_call` no `ci.yml`.
 - A pasta `deploy/` (Docker, Caddy, EC2) não é usada no modo local.
 - O `backend/.env`, o banco (`backend/data/`) e o `vector_store/` estão no `.gitignore`: chaves, conversas e livros nunca vão para o Git.
 
