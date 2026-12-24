@@ -14,6 +14,8 @@ interface AccountScreenProps {
   onBack: () => void;
   /** Abre a tela Ajustes especiais (só aparece para administradores). */
   onOpenAdminSettings: () => void;
+  /** Modo local/offline: sem login, então esconde Sair, sessões, exclusão de conta e gestão de usuários. */
+  localMode?: boolean;
 }
 
 const inputClass =
@@ -363,6 +365,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
   onAccountDeleted,
   onBack,
   onOpenAdminSettings,
+  localMode = false,
 }) => {
   const [name, setName] = useState(user.name);
   const [profileFeedback, setProfileFeedback] = useState<Feedback>(null);
@@ -434,13 +437,15 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
                 <span className="hidden sm:inline">Ajustes especiais</span>
               </button>
             )}
-            <button
-              onClick={onLogout}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#181827] hover:bg-red-500/10 border border-red-500/30 text-xs font-mono text-red-300 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[16px]">logout</span>
-              Sair
-            </button>
+            {!localMode && (
+              <button
+                onClick={onLogout}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#181827] hover:bg-red-500/10 border border-red-500/30 text-xs font-mono text-red-300 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]">logout</span>
+                Sair
+              </button>
+            )}
           </div>
         </div>
 
@@ -521,17 +526,19 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
             </div>
           </section>
 
-          {/* Exclusão */}
-          <form onSubmit={handleDelete} className={`${cardClass} border-red-500/30`}>
-            <h3 className="font-bold text-red-300 flex items-center gap-2">
-              <span className="material-symbols-outlined">warning</span> Excluir conta
-            </h3>
-            <p className="text-xs text-[#8B87A8]">Remove sua conta e todas as suas conversas.</p>
-            <FeedbackLine feedback={deleteFeedback} />
-            <button disabled={busy} className="self-start px-4 py-2 rounded-lg bg-red-500/10 border border-red-500/40 text-red-300 text-xs font-semibold cursor-pointer disabled:opacity-40">
-              Excluir minha conta
-            </button>
-          </form>
+          {/* Exclusão (não existe no modo local) */}
+          {!localMode && (
+            <form onSubmit={handleDelete} className={`${cardClass} border-red-500/30`}>
+              <h3 className="font-bold text-red-300 flex items-center gap-2">
+                <span className="material-symbols-outlined">warning</span> Excluir conta
+              </h3>
+              <p className="text-xs text-[#8B87A8]">Remove sua conta e todas as suas conversas.</p>
+              <FeedbackLine feedback={deleteFeedback} />
+              <button disabled={busy} className="self-start px-4 py-2 rounded-lg bg-red-500/10 border border-red-500/40 text-red-300 text-xs font-semibold cursor-pointer disabled:opacity-40">
+                Excluir minha conta
+              </button>
+            </form>
+          )}
 
           {/* Agradecimentos */}
           <section className={cardClass}>
@@ -550,27 +557,29 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({
             </button>
           </section>
 
-          {user.role === 'admin' && <AllowlistPanel />}
-          {user.role === 'admin' && <AdminUsersPanel currentEmail={user.email} />}
+          {user.role === 'admin' && !localMode && <AllowlistPanel />}
+          {user.role === 'admin' && !localMode && <AdminUsersPanel currentEmail={user.email} />}
 
-          {/* Sessões */}
-          <section className={cardClass}>
-            <h3 className="font-bold text-[#F0EEF8] flex items-center gap-2">
-              <span className="material-symbols-outlined text-[#39D98A]">devices</span> Sessões
-            </h3>
-            <p className="text-xs text-[#8B87A8]">
-              Último acesso: {formatDate(user.lastLoginAt)}. Encerre as sessões abertas em outros
-              navegadores ou dispositivos.
-            </p>
-            <FeedbackLine feedback={sessionFeedback} />
-            <button
-              disabled={busy}
-              onClick={() => run(setSessionFeedback, async () => (await authApiService.logoutOtherSessions()).message)}
-              className="self-start px-4 py-2 rounded-lg bg-[#181827] border border-[#34344E] text-[#F0EEF8] text-xs font-semibold cursor-pointer disabled:opacity-40"
-            >
-              Encerrar outras sessões
-            </button>
-          </section>
+          {/* Sessões (não existem no modo local) */}
+          {!localMode && (
+            <section className={cardClass}>
+              <h3 className="font-bold text-[#F0EEF8] flex items-center gap-2">
+                <span className="material-symbols-outlined text-[#39D98A]">devices</span> Sessões
+              </h3>
+              <p className="text-xs text-[#8B87A8]">
+                Último acesso: {formatDate(user.lastLoginAt)}. Encerre as sessões abertas em outros
+                navegadores ou dispositivos.
+              </p>
+              <FeedbackLine feedback={sessionFeedback} />
+              <button
+                disabled={busy}
+                onClick={() => run(setSessionFeedback, async () => (await authApiService.logoutOtherSessions()).message)}
+                className="self-start px-4 py-2 rounded-lg bg-[#181827] border border-[#34344E] text-[#F0EEF8] text-xs font-semibold cursor-pointer disabled:opacity-40"
+              >
+                Encerrar outras sessões
+              </button>
+            </section>
+          )}
         </div>
       </div>
 

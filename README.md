@@ -227,7 +227,7 @@ Passo a passo completo: [manuais To Do/deploy_ec2_compilado.md](manuais%20To%20D
 | [manuais To Do/banco_vetorial_livros.md](manuais%20To%20Do/banco_vetorial_livros.md) | como o banco vetorial foi construído e o que revisar |
 | [manuais To Do/tabelas_e_tesouro.md](manuais%20To%20Do/tabelas_e_tesouro.md) | tabelas do livro em SQL e sorteio de tesouro |
 | [manuais To Do/deploy_ec2_compilado.md](manuais%20To%20Do/deploy_ec2_compilado.md) | deploy na AWS EC2 com Cloudflare |
-| [manuais To Do/ci_cd_github_actions.md](manuais%20To%20Do/ci_cd_github_actions.md) | CI (testes automatizados) e CD (merge no `main` → ECR → EC2) |
+| [manuais To Do/ci_cd_github_actions.md](manuais%20To%20Do/ci_cd_github_actions.md) | CI (testes automatizados); o CD está desativado |
 | [backend/vector_builder/README.md](backend/vector_builder/README.md) | construtor do banco vetorial |
 | [Git Diagram](https://gitdiagram.com/radsrei/pac-resposta-de-nimb) | diagrama gerado a partir do repositório |
 

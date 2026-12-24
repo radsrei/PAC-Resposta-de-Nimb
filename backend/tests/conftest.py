@@ -41,6 +41,9 @@ TEST_ENV = {
     "ALLOWLIST_ENABLED": "true",
     "APP_SECRET_KEY": "chave-de-teste-nao-usar-em-producao-0123456789",
     "COOKIE_SECURE": "false",
+    # Fixos: o backend/.env da máquina não pode ligar o login local nem o modo local nos testes
+    "DEV_LOGIN_ENABLED": "false",
+    "LOCAL_MODE": "false",
     "AUTH_RATE_LIMIT_PER_MINUTE": "20",
     "BOOK_UPLOAD_MAX_MB": "95",
     "BOOK_UPLOAD_RATE_PER_MINUTE": "5",

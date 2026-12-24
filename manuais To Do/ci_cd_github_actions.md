@@ -1,5 +1,7 @@
 # CI/CD com GitHub Actions — Respostas de Nimb
 
+> **CD desativado (12/2026):** não há mais servidor/endereço de destino e o workflow `cd.yml` foi removido. Só o CI está ativo; as instruções de deploy abaixo ficam como registro histórico.
+
 Como funciona o pipeline e como configurar do zero o deploy automático: **merge no `main` → testes → imagens Docker no Amazon ECR → atualização da EC2**. Complementa o [deploy_ec2_compilado.md](deploy_ec2_compilado.md), que continua valendo para criar a máquina e o primeiro `.env`.
 
 ```text

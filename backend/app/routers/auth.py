@@ -13,12 +13,16 @@ DELETE /api/auth/me                -> exclui a própria conta
 
 A sessão fica num cookie HttpOnly (inacessível a JavaScript, protege contra
 roubo via XSS), SameSite=Strict (protege contra CSRF) e restrito a /api.
+
+Modo local (LOCAL_MODE=true): não há login. As rotas de login, inscrição, logout e
+exclusão de conta respondem 404; /config informa `localMode` e /me devolve o usuário local.
 """
 
 from fastapi import APIRouter, Depends, Request, Response
 
 from app.controllers import auth_controller
 from app.controllers.auth_controller import LoginResult
+from app.core import local_mode
 from app.core.config import settings
 from app.core.deps import CurrentUser, get_current_user
 from app.core.exceptions import NotFoundError
@@ -35,6 +39,9 @@ from app.schemas.auth import (
 )
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+# Rotas que não existem no modo local (sem login e sem sessão)
+no_local = Depends(local_mode.block_in_local_mode)
 
 COOKIE_PATH = "/api"
 
@@ -66,7 +73,7 @@ def get_config():
     return auth_controller.auth_config()
 
 
-@router.post("/google", response_model=UserOut, dependencies=[Depends(limit_auth)])
+@router.post("/google", response_model=UserOut, dependencies=[no_local, Depends(limit_auth)])
 def login_google(payload: GoogleLoginPayload, request: Request, response: Response):
     result = auth_controller.login_google(
         payload.credential, payload.remember,
@@ -92,7 +99,7 @@ def _is_local_request(request: Request) -> bool:
     )
 
 
-@router.post("/dev-login", response_model=UserOut, dependencies=[Depends(limit_auth)])
+@router.post("/dev-login", response_model=UserOut, dependencies=[no_local, Depends(limit_auth)])
 def dev_login(payload: DevLoginPayload, request: Request, response: Response):
     # Desligado, em HTTPS ou fora do próprio computador: a rota responde como se não existisse
     if not auth_controller.dev_login_available() or not _is_local_request(request):
@@ -104,13 +111,13 @@ def dev_login(payload: DevLoginPayload, request: Request, response: Response):
     return result.user
 
 
-@router.post("/signup", response_model=MessageOut, status_code=201, dependencies=[Depends(limit_auth)])
+@router.post("/signup", response_model=MessageOut, status_code=201, dependencies=[no_local, Depends(limit_auth)])
 def signup(payload: SignupPayload):
     auth_controller.signup(payload.name, payload.email)
     return {"message": "Inscrição enviada! Você poderá entrar assim que um administrador aprovar."}
 
 
-@router.post("/logout", response_model=MessageOut)
+@router.post("/logout", response_model=MessageOut, dependencies=[no_local])
 def logout(request: Request, response: Response):
     token = request.cookies.get(settings.session_cookie_name)
     if token:
@@ -119,7 +126,7 @@ def logout(request: Request, response: Response):
     return {"message": "Sessão encerrada."}
 
 
-@router.post("/logout-all", response_model=MessageOut)
+@router.post("/logout-all", response_model=MessageOut, dependencies=[no_local])
 def logout_all(user: CurrentUser = Depends(get_current_user)):
     count = auth_controller.logout_other_sessions(user)
     return {"message": f"{count} outra(s) sessão(ões) encerrada(s)."}
@@ -135,7 +142,7 @@ def update_me(payload: UpdateProfilePayload, user: CurrentUser = Depends(get_cur
     return auth_controller.update_profile(user, payload.name)
 
 
-@router.delete("/me", response_model=MessageOut)
+@router.delete("/me", response_model=MessageOut, dependencies=[no_local])
 def delete_me(response: Response, user: CurrentUser = Depends(get_current_user)):
     auth_controller.delete_account(user)
     _clear_session_cookie(response)

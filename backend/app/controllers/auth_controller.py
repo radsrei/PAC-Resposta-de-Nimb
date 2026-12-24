@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
+from app.core import local_mode
 from app.core.config import settings
 from app.core.exceptions import AppError, ConflictError, ForbiddenError, UnauthorizedError
 from app.core.security import generate_token, hash_token, normalize_email
@@ -90,7 +91,10 @@ def dev_login_available() -> bool:
 
 
 def auth_config() -> dict[str, Any]:
-    return {"google_client_id": settings.google_client_id, "dev_login": dev_login_available()}
+    if local_mode.enabled():
+        # Sem login: o front abre direto o terminal
+        return {"google_client_id": None, "dev_login": False, "local_mode": True}
+    return {"google_client_id": settings.google_client_id, "dev_login": dev_login_available(), "local_mode": False}
 
 
 # ---------------------------------------------------------------------------

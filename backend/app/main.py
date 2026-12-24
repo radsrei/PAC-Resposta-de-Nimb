@@ -32,10 +32,16 @@ async def lifespan(_: FastAPI):
     llm_controller.seed_from_env()
     threading.Thread(target=retrieval.warm_up, name="rag-warm-up", daemon=True).start()
     threading.Thread(target=treasure_store.prepare_all, name="treasure-prepare", daemon=True).start()
-    if auth_controller.dev_login_available():
-        logger.warning("DEV_LOGIN_ENABLED: login local sem Google ativo (só para 127.0.0.1). Não use em produção.")
-    if not settings.google_client_id:
-        logger.info("GOOGLE_CLIENT_ID não definido: login com Google desativado.")
+    if settings.local_mode:
+        logger.warning(
+            "LOCAL_MODE: sem login, usuário local %s (admin), só para 127.0.0.1. Não use em servidor.",
+            settings.local_user_email,
+        )
+    else:
+        if auth_controller.dev_login_available():
+            logger.warning("DEV_LOGIN_ENABLED: login local sem Google ativo (só para 127.0.0.1). Não use em produção.")
+        if not settings.google_client_id:
+            logger.info("GOOGLE_CLIENT_ID não definido: login com Google desativado.")
     yield
 
 

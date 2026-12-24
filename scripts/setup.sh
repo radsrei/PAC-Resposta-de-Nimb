@@ -80,7 +80,8 @@ if [[ ! -f backend/.env ]]; then
 else
   ok "backend/.env já existe (não foi alterado). Confira EMBEDDING_PROVIDER e EMBEDDING_MODEL."
 fi
-grep -Eq '^GOOGLE_CLIENT_ID=\S' backend/.env || warn "GOOGLE_CLIENT_ID vazio em backend/.env: sem ele ninguém entra no sistema."
+# Modo local (LOCAL_MODE=true) não usa login com Google: sem aviso
+grep -Eq '^LOCAL_MODE=(true|1|yes|on)\s*$' backend/.env || grep -Eq '^GOOGLE_CLIENT_ID=\S' backend/.env || warn "GOOGLE_CLIENT_ID vazio em backend/.env: sem ele ninguém entra no sistema."
 
 if [[ "$SEM_FRONTEND" == 0 ]]; then
   step "Frontend (frontend/V2 - front Studio)"
@@ -95,7 +96,7 @@ fi
 step "Pronto. Próximos passos"
 cat <<'EOF'
     1. Ative o ambiente:      source .venv/bin/activate
-    2. Suba a API:            cd backend && uvicorn app.main:app --reload --port 8000
+    2. Suba a API:            cd backend && uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
     3. Suba a tela (outro terminal):
                               cd "frontend/V2 - front Studio" && npm run dev
     4. Construa o banco de um livro (dentro de backend/):

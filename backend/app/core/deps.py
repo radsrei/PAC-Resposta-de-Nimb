@@ -5,6 +5,9 @@ Dependências FastAPI de autenticação/autorização.
                     um e-mail na lista de acesso (ALLOWLIST_ENABLED).
 - require_user:     idem (ponto único para regras extras de acesso de usuário).
 - require_admin:    idem, e exige papel de administrador (403).
+
+Com LOCAL_MODE=true não há login: get_current_user devolve o usuário local
+(app/core/local_mode.py), administrador, e recusa quem não é o próprio computador.
 """
 
 from typing import Any
@@ -12,6 +15,7 @@ from typing import Any
 from fastapi import Depends, Request
 
 from app.controllers import auth_controller
+from app.core import local_mode
 from app.core.config import settings
 from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.security import hash_token
@@ -21,6 +25,10 @@ CurrentUser = dict[str, Any]
 
 
 def get_current_user(request: Request) -> CurrentUser:
+    # Modo local (LOCAL_MODE=true): sem login, usuário local admin, só do próprio computador
+    if local_mode.enabled():
+        return local_mode.local_user(request)
+
     token = request.cookies.get(settings.session_cookie_name)
     if not token or len(token) > 200:
         raise UnauthorizedError("Faça login para continuar.")

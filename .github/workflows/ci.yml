@@ -1,17 +1,13 @@
 # CI do Respostas de Nimb.
-# Roda em todo PR para develop/main, em push no develop e é reaproveitado pelo CD
-# (workflow_call) antes de qualquer deploy. Guia: manuais To Do/ci_cd_github_actions.md
+# Roda em todo PR para develop/main e em push nesses branches. Só valida: não há
+# deploy automático. Guia: manuais To Do/ci_cd_github_actions.md
 name: CI
 
 on:
   pull_request:
     branches: [develop, main]
   push:
-    branches: [develop]
-  workflow_call:
-    secrets:
-      DEEPSEEK_API_KEY:
-        required: false
+    branches: [develop, main]
   workflow_dispatch:
 
 permissions:

@@ -130,7 +130,9 @@ if (-not (Test-Path $envFile)) {
 } else {
     Ok "backend/.env já existe (não foi alterado). Confira EMBEDDING_PROVIDER e EMBEDDING_MODEL."
 }
-if (-not (Select-String -Path $envFile -Pattern "^GOOGLE_CLIENT_ID=\S" -Quiet)) {
+# Modo local (LOCAL_MODE=true) não usa login com Google: sem aviso
+$localMode = Select-String -Path $envFile -Pattern "^LOCAL_MODE=(true|1|yes|on)\s*$" -Quiet
+if (-not $localMode -and -not (Select-String -Path $envFile -Pattern "^GOOGLE_CLIENT_ID=\S" -Quiet)) {
     Warn "GOOGLE_CLIENT_ID vazio em backend/.env: sem ele ninguém entra no sistema (ver GUIA_EXECUCAO_LOCAL.md, passo 2.3)."
 }
 
@@ -150,7 +152,7 @@ if (-not $SemFrontend) {
 Step "Pronto. Próximos passos"
 Write-Host @"
     1. Ative o ambiente:      .venv\Scripts\activate
-    2. Suba a API:            cd backend; uvicorn app.main:app --reload --port 8000
+    2. Suba a API:            cd backend; uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
     3. Suba a tela (outro terminal):
                               cd "frontend\V2 - front Studio"; npm run dev
     4. Construa o banco de um livro (dentro de backend\):

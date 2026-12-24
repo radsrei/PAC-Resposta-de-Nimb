@@ -71,6 +71,15 @@ class Settings:
     default_llm_base_url: str | None = os.getenv("LLM_BASE_URL") or None
 
     # ------------------------------------------------------------------
+    # Modo local/offline (ver MODO_OFFLINE.md e app/core/local_mode.py)
+    # ------------------------------------------------------------------
+    # true: sem login, só no próprio computador, com um usuário local administrador
+    # e todos os livros do catálogo liberados. false: login com Google (padrão).
+    local_mode: bool = _bool("LOCAL_MODE", False)
+    local_user_email: str = os.getenv("LOCAL_USER_EMAIL", "local@nimb.local")
+    local_user_name: str = os.getenv("LOCAL_USER_NAME", "Jogador local")
+
+    # ------------------------------------------------------------------
     # Autenticação
     # ------------------------------------------------------------------
     # Chave usada para criptografar as API keys das LLMs no banco. Se vazia,

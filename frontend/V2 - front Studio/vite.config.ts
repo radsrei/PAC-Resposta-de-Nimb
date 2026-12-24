@@ -5,8 +5,9 @@ import {defineConfig, loadEnv} from 'vite';
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, process.cwd(), '');
-  // Backend FastAPI (pasta backend/ -> uvicorn app.main:app)
-  const backendTarget = env.BACKEND_PROXY_TARGET || 'http://localhost:8000';
+  // Backend FastAPI (pasta backend/ -> uvicorn app.main:app). 127.0.0.1 e não "localhost":
+  // a API escuta só no IPv4 local, e "localhost" pode resolver para ::1 (IPv6)
+  const backendTarget = env.BACKEND_PROXY_TARGET || 'http://127.0.0.1:8000';
 
   return {
     plugins: [react(), tailwindcss()],

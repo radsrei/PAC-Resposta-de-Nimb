@@ -1,8 +1,14 @@
-"""Acesso a dados de `book_access` e `book_validation_log`."""
+"""Acesso a dados de `book_access` e `book_validation_log`.
+
+Modo local (LOCAL_MODE=true): todos os livros do catálogo contam como liberados,
+sem gravar nada no banco (ver app/core/local_mode.py).
+"""
 
 from typing import Any
 
+from app.core import local_mode
 from app.db.database import get_connection, new_id, now_iso
+from app.services import book_catalog
 
 
 def grant_access(user_email: str, book_id: str, file_sha256: str, score: float) -> None:
@@ -24,10 +30,16 @@ def list_access(user_email: str) -> dict[str, dict[str, Any]]:
             "SELECT book_id, granted_at, score FROM book_access WHERE user_email = ?",
             (user_email,),
         ).fetchall()
-    return {r["book_id"]: dict(r) for r in rows}
+    access = {r["book_id"]: dict(r) for r in rows}
+    if local_mode.enabled():
+        for book in book_catalog.load_catalog():
+            access.setdefault(book["id"], {"book_id": book["id"], "granted_at": local_mode.LOCAL_GRANT, "score": 1.0})
+    return access
 
 
 def has_access(user_email: str, book_id: str) -> bool:
+    if local_mode.enabled():
+        return book_id in list_access(user_email)
     with get_connection() as conn:
         row = conn.execute(
             "SELECT 1 FROM book_access WHERE user_email = ? AND book_id = ?",
@@ -37,6 +49,8 @@ def has_access(user_email: str, book_id: str) -> bool:
 
 
 def has_any_access(user_email: str) -> bool:
+    if local_mode.enabled():
+        return bool(list_access(user_email))
     with get_connection() as conn:
         row = conn.execute("SELECT 1 FROM book_access WHERE user_email = ? LIMIT 1", (user_email,)).fetchone()
     return row is not None
