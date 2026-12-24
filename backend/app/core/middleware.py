@@ -21,6 +21,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.core import local_mode
 from app.core.config import settings
 from app.core.security import hash_token
 from app.repositories import auth_repository
@@ -118,6 +119,9 @@ class BodyLimitMiddleware:
 
 
 async def _has_valid_session(request: Request) -> bool:
+    # Modo local: não há sessão; vale a mesma regra das rotas (só o próprio computador)
+    if local_mode.enabled():
+        return local_mode.is_local_client(request)
     token = request.cookies.get(settings.session_cookie_name)
     if not token or len(token) > 200:
         return False

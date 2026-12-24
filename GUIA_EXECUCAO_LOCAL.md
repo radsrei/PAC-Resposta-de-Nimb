@@ -2,6 +2,8 @@
 
 Passo a passo simplificado para subir o sistema localmente. Detalhes completos no [README](README.md).
 
+> **Sem login, só no seu computador?** Use o modo local (`LOCAL_MODE=true`): veja [MODO_OFFLINE.md](MODO_OFFLINE.md).
+
 ---
 
 ## 1. Requisitos mínimos

@@ -123,6 +123,8 @@ export interface AuthConfig {
   googleClientId: string | null;
   /** Login local sem Google (DEV_LOGIN_ENABLED no backend; só funciona no próprio computador). */
   devLogin?: boolean;
+  /** Modo local/offline (LOCAL_MODE no backend): sem login, abre direto o terminal. */
+  localMode?: boolean;
 }
 
 // ---------------------------------------------------------------------------

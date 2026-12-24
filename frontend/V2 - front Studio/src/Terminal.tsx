@@ -111,9 +111,11 @@ interface TerminalProps {
   onLogout: () => void;
   /** Volta ao login sem chamar o backend (ex.: conta excluída). */
   onSignedOut: () => void;
+  /** Modo local/offline (LOCAL_MODE no backend): sem login nem logout. */
+  localMode?: boolean;
 }
 
-export default function Terminal({ user, onUserChange, onLogout, onSignedOut }: TerminalProps) {
+export default function Terminal({ user, onUserChange, onLogout, onSignedOut, localMode = false }: TerminalProps) {
   const [currentScreen, setCurrentScreen] = useState<ScreenView>('terminal');
   const [chaosLevel, setChaosLevel] = useState<number>(DEFAULT_CHAOS_LEVEL);
   // Regra Nimb: ligada decide a alucinação pela regra antes da pergunta; desligada, o backend
@@ -465,6 +467,7 @@ export default function Terminal({ user, onUserChange, onLogout, onSignedOut }: 
           onAccountDeleted={onSignedOut}
           onBack={() => setCurrentScreen('terminal')}
           onOpenAdminSettings={() => setCurrentScreen('admin-settings')}
+          localMode={localMode}
         />
       )}
 

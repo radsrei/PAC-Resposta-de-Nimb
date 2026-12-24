@@ -8,6 +8,9 @@ import { UNAUTHORIZED_EVENT } from './services/http';
 /**
  * Portão de autenticação: só renderiza o terminal com uma sessão válida.
  * Sem sessão mostra a tela de login (somente Google).
+ *
+ * Modo local/offline (LOCAL_MODE no backend, ver MODO_OFFLINE.md): não há login;
+ * o backend devolve o usuário local em /api/auth/me e o terminal abre direto.
  */
 export default function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -19,7 +22,13 @@ export default function App() {
     setChecking(true);
     setBackendError(null);
     try {
-      setConfig(await authApiService.getConfig());
+      const authConfig = await authApiService.getConfig();
+      setConfig(authConfig);
+      if (authConfig.localMode) {
+        // Sem login: se /me falhar, é erro do backend (mostrado com "Tentar novamente")
+        setUser(await authApiService.me());
+        return;
+      }
       try {
         setUser(await authApiService.me());
       } catch {
@@ -36,12 +45,15 @@ export default function App() {
     checkSession();
   }, [checkSession]);
 
-  // Sessão expirada em qualquer chamada da API -> volta ao login
+  const localMode = config?.localMode === true;
+
+  // Sessão expirada em qualquer chamada da API -> volta ao login (não existe no modo local)
   useEffect(() => {
+    if (localMode) return;
     const handler = () => setUser(null);
     window.addEventListener(UNAUTHORIZED_EVENT, handler);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, handler);
-  }, []);
+  }, [localMode]);
 
   const handleLogout = async () => {
     try {
@@ -55,7 +67,7 @@ export default function App() {
     return (
       <div className="h-screen w-screen flex items-center justify-center cyber-bg font-mono text-sm text-[#d8b9ff] gap-2">
         <span className="material-symbols-outlined animate-spin">sync</span>
-        Verificando sessão...
+        {localMode ? 'Carregando...' : 'Verificando sessão...'}
       </div>
     );
   }
@@ -90,6 +102,7 @@ export default function App() {
       onUserChange={setUser}
       onLogout={handleLogout}
       onSignedOut={() => setUser(null)}
+      localMode={localMode}
     />
   );
 }

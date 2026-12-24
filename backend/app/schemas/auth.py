@@ -11,6 +11,7 @@ from app.schemas.base import CamelModel
 class AuthConfigOut(CamelModel):
     google_client_id: str | None
     dev_login: bool = False  # login local sem Google disponível (DEV_LOGIN_ENABLED)
+    local_mode: bool = False  # modo local/offline (LOCAL_MODE): sem login
 
 
 class DevLoginPayload(CamelModel):
