@@ -1,4 +1,9 @@
-"""Avaliação da busca: recall@k e MRR por página impressa, busca vetorial x híbrida, e calibração do mínimo."""
+"""
+Avaliação da busca: recall@k e MRR por página impressa, busca vetorial x híbrida, e calibração do mínimo.
+
+Com `all_books`, a busca roda em todos os livros com banco pronto (como um usuário com todos
+liberados) e só conta acerto o trecho do livro do gabarito: mede se a resposta vem do livro certo.
+"""
 
 import json
 import re
@@ -12,7 +17,7 @@ MODES = {"vetorial": False, "hibrida": True}
 
 
 def _hit(passage, item: dict, strict: bool) -> bool:
-    if passage.page not in item["pages"]:
+    if passage.book_id != item["book_id"] or passage.page not in item["pages"]:
         return False
     return not strict or not item.get("title") or re.search(item["title"], passage.title) is not None
 
@@ -41,19 +46,27 @@ def _metrics(results: list[tuple[dict, list]], k: int, threshold: float, strict:
     }
 
 
-def run(dataset: Path, k: int = 5) -> int:
+def run(dataset: Path, k: int = 5, all_books: bool = False) -> int:
     data = json.loads(dataset.read_text(encoding="utf-8"))
-    book_id, questions, off_topic = data["book_id"], data["questions"], data.get("off_topic", [])
+    book_id, off_topic = data["book_id"], data.get("off_topic", [])
+    questions = [{**item, "book_id": book_id} for item in data["questions"]]
+    searched = [book_id]
+    if all_books:
+        searched = [b["id"] for b in book_catalog.load_catalog() if book_catalog.vector_manifest(b["id"])]
+        print(f"Buscando em todos os livros: {', '.join(searched)}")
     invalid = _validate(book_id, questions)
     if invalid:
         print("Gabarito sem trecho correspondente no banco (corrija o arquivo):", *invalid, sep="\n  ")
         return 2
 
     print(f"{len(questions)} perguntas do livro, {len(off_topic)} fora do tema | k={k}\n")
+    if book_id not in searched:
+        print(f"Livro '{book_id}' sem banco construído.")
+        return 2
     found = {}
     for mode, hybrid in MODES.items():
-        on = [(item, retrieval.search([book_id], item["q"], k=40, hybrid=hybrid, min_similarity=-1)) for item in questions]
-        off = [retrieval.search([book_id], q, k=40, hybrid=hybrid, min_similarity=-1) for q in off_topic]
+        on = [(item, retrieval.search(searched, item["q"], k=40, hybrid=hybrid, min_similarity=-1)) for item in questions]
+        off = [retrieval.search(searched, q, k=40, hybrid=hybrid, min_similarity=-1) for q in off_topic]
         found[mode] = (on, off)
 
     print("Recall por página impressa (estrito = página e título), sem mínimo de similaridade:")
@@ -74,9 +87,17 @@ def run(dataset: Path, k: int = 5) -> int:
             blocked = sum(1 for ps in off if not any(p.similarity >= t for p in ps)) / max(len(off), 1)
             print(f"  {t:>7.2f} {m['answered']:>12.0%} {m['r5']:>6.0%} {m['mrr']:>6.2f} {blocked:>16.0%}")
 
+    if all_books:
+        for mode, (on, _) in found.items():
+            right = sum(1 for item, ps in on if ps and ps[0].book_id == book_id) / len(on)
+            share = sum(sum(p.book_id == book_id for p in ps[:k]) for _, ps in on) / (len(on) * k)
+            print(f"\nLivro certo ({mode}): 1º trecho do livro em {right:.0%} das perguntas; "
+                  f"{share:.0%} dos {k} primeiros trechos são dele")
+
     print("\nErros da busca híbrida (página esperada fora dos 5 primeiros, sem mínimo):")
     for item, passages in found["hibrida"][0]:
         if not _rank(passages[:k], item, False):
-            top = ", ".join(f"{p.title[:28]} p.{p.page}" for p in passages[:3])
+            top = ", ".join(f"{p.book_id if all_books else ''}{' ' if all_books else ''}{p.title[:28]} p.{p.page}"
+                            for p in passages[:3])
             print(f"  - {item['q']} (esperado p.{'/'.join(item['pages'])}) -> {top}")
     return 0

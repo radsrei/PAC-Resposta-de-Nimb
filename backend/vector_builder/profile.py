@@ -1,5 +1,6 @@
 """Perfil tipográfico do livro: o papel de cada fonte na página (título, rodapé, marca d'água...)."""
 
+import hashlib
 import json
 import re
 from collections import Counter
@@ -8,8 +9,11 @@ from pathlib import Path
 from typing import Any
 
 PROFILES_DIR = Path(__file__).parent / "profiles"
-ROLES = ("heading", "page_number", "drop", "decor")
-ZONES = ("any", "top", "bottom", "body")
+# heading: título | page_number: número impresso | drop: descartar | decor: capitular/enfeite
+# text: texto comum (serve para dar `hoist` a uma linha que não é título)
+ROLES = ("heading", "page_number", "drop", "decor", "text")
+# side: borda lateral da página (abas), só quando o perfil define `side_margin`
+ZONES = ("any", "top", "bottom", "body", "side")
 DETOURS = ("", "body", "page")
 
 
@@ -22,11 +26,17 @@ class FontRule:
     level: int = 0
     kind: str = ""
     detour: str = ""
+    # Títulos que o PDF grava no fim da página (títulos decorativos grandes): a linha
+    # sobe para antes da primeira linha abaixo dela, na mesma faixa horizontal
+    hoist: bool = False
+    # Regex opcional sobre o texto do trecho (ex.: "^ND\\s" separa o ND do nome com a mesma fonte)
+    pattern: str = ""
 
-    def matches(self, font: str, size: float, zone: str) -> bool:
+    def matches(self, font: str, size: float, zone: str, text: str = "") -> bool:
         return (self.size[0] <= size <= self.size[1]
                 and self.zone in ("any", zone)
-                and re.search(self.font, font) is not None)
+                and re.search(self.font, font) is not None
+                and (not self.pattern or re.search(self.pattern, text.strip()) is not None))
 
 
 @dataclass(frozen=True)
@@ -48,23 +58,29 @@ class Profile:
     body_size: tuple[float, float]
     rules: list[FontRule]
     margin: float = 0.08
+    side_margin: float = 0.0
     drop_unmatched_margin: bool = False
     skip_sections: list[str] = field(default_factory=list)
     title_suffix: str | None = None
     kinds: list[KindRule] = field(default_factory=list)
     source: str = "auto"
+    # Outras combinações de fonte e tamanho que também contam como texto corrido
+    extra_body: list[tuple[str, tuple[float, float]]] = field(default_factory=list)
+    # SHA-256 do arquivo do perfil: o build-all refaz o livro quando o perfil muda
+    digest: str = ""
 
-    def rule_for(self, font: str, size: float, zone: str) -> FontRule | None:
-        return next((r for r in self.rules if r.matches(font, size, zone)), None)
+    def rule_for(self, font: str, size: float, zone: str, text: str = "") -> FontRule | None:
+        return next((r for r in self.rules if r.matches(font, size, zone, text)), None)
 
     def is_body(self, font: str, size: float) -> bool:
-        return self.body_size[0] <= size <= self.body_size[1] and re.search(self.body_font, font) is not None
+        return any(lo <= size <= hi and re.search(pattern, font) is not None
+                   for pattern, (lo, hi) in [(self.body_font, self.body_size), *self.extra_body])
 
     def kind_of(self, title: str, text: str, chapter: str) -> str:
         return next((k.kind for k in self.kinds if k.matches(title, text, chapter)), "geral")
 
     def describe(self) -> dict[str, Any]:
-        return {"name": self.name, "source": self.source}
+        return {"name": self.name, "source": self.source, **({"sha256": self.digest} if self.digest else {})}
 
 
 def _rule(raw: dict[str, Any]) -> FontRule:
@@ -75,18 +91,24 @@ def _rule(raw: dict[str, Any]) -> FontRule:
 
 
 def load_profile(path: Path) -> Profile:
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    content = path.read_bytes()
+    raw = json.loads(content.decode("utf-8"))
+    # "body" aceita um objeto {"font", "size"} ou uma lista deles (várias faixas de texto corrido)
+    body = raw["body"] if isinstance(raw["body"], list) else [raw["body"]]
     return Profile(
         name=raw["name"],
-        body_font=raw["body"]["font"],
-        body_size=tuple(raw["body"]["size"]),
+        body_font=body[0]["font"],
+        body_size=tuple(body[0]["size"]),
+        extra_body=[(b["font"], tuple(b["size"])) for b in body[1:]],
         rules=[_rule(r) for r in raw["rules"]],
         margin=raw.get("margin", 0.08),
+        side_margin=raw.get("side_margin", 0.0),
         drop_unmatched_margin=raw.get("drop_unmatched_margin", False),
         skip_sections=raw.get("skip_sections", []),
         title_suffix=raw.get("title_suffix"),
         kinds=[KindRule(**k) for k in raw.get("kinds", [])],
         source=str(path.name),
+        digest=hashlib.sha256(content).hexdigest(),
     )
 
 

@@ -51,6 +51,9 @@ Cada célula guarda o início e o fim da sua posição na página. A partir das 
 - **Primeira coluna em branco** herda o valor de cima (o ND na Tabela 8-1).
 - **Notas**: linhas longas ou com marcador colado (`1Conta como duas melhorias`, `+%Na rolagem...`) viram notas da tabela; o marcador do item (`Atroz1`) é retirado e a nota fica ligada à linha.
 - **Continuação**: as partes "(Continuação)" entram na mesma tabela.
+- **Nome em duas linhas** (Heróis de Arton, 3-9 e 3-11: "Ampulheta da" / "harmonia temporal", com categoria e preço centralizados numa linha à parte): a continuação em minúscula, na mesma coluna, entra na célula do nome (`extract.py`), e a linha que só tem o nome é completada pela linha seguinte que só tem as outras colunas, em vez de virar duas linhas truncadas.
+- **Cabeçalho numa célula só** ("Armadura/Escudo Categoria Preço", 3-9 do Heróis): não encerra a tabela logo após o título (`chunking.py`); as linhas até a primeira com todas as colunas esperam, e o cabeçalho é dividido pelas colunas dessa linha.
+- **Texto longo numa coluna de dentro** ("Exemplos" da 8-2 em várias linhas): continua a linha aberta; rodapés com marcador (`1Apenas escudos...`) seguem como nota.
 
 ### Estrutura do SQLite (`tables-<data>.sqlite`)
 
@@ -90,15 +93,30 @@ A LLM continua sem escrever SQL: recebe as linhas certas e completas. A página 
 | Tabela | Conteúdo |
 |---|---|
 | `treasure_nd` | Tabela 8-1: ND, coluna (dinheiro/itens), faixa de d% e resultado |
-| `roll_tables` | 8-2 a 8-15 por papel: riqueza (menor/média/maior), diverso, equipamento (arma/armadura/esotérico), superior, encantos, específicos, poções, acessórios (menor/médio/maior); com efeito, preço e notas |
-| `creatures` | criaturas do Capítulo 7: nome, ND e tipo de tesouro da ficha (Nenhum/Padrão/Metade/Dobro + extras) |
-| `meta` | livro, `built_at` do banco de origem e fonte (tabela e página) de cada papel |
+| `roll_tables` | 8-2 a 8-15 por papel: riqueza (menor/média/maior), diverso, equipamento (arma/armadura/esotérico), superior, encantos, específicos, poções, acessórios (menor/médio/maior); com efeito, preço e notas. Também as **tabelas d% geradas dos suplementos** (ver abaixo). Cada linha tem `book_id`/`book_title` e `tier` (categoria do item específico de suplemento: `menor`, `media`, `maior`; vazio no Básico) |
+| `creatures` | criaturas de todos os livros construídos (Capítulo 7 do Básico, Ameaças de Arton, Deuses de Arton...): nome, ND, tipo de tesouro da ficha (Nenhum/Padrão/Metade/Dobro/Triplo + extras), `book_id` e `book_title` |
+| `meta` | livro, assinatura dos bancos de origem (`built_at` de cada livro) e fonte (tabela e página) de cada papel |
 
-É montado pela API a partir do banco do livro, na subida (`treasure_store.prepare_all`) ou no primeiro sorteio, e refeito quando o `built_at` do livro muda. O mapa "papel → tabela" de cada livro fica em `SOURCES` (`app/services/treasure_store.py`).
+É montado pela API a partir do banco do livro, na subida (`treasure_store.prepare_all`) ou no primeiro sorteio, e refeito quando o `built_at` de qualquer livro de origem muda (o das tabelas ou o de um suplemento com criaturas). O mapa "papel → tabela" de cada livro fica em `SOURCES` (`app/services/treasure_store.py`).
+
+### Itens dos suplementos nas tabelas do sorteio
+
+Os suplementos não têm d% para os seus itens, só nome, categoria e preço. Para que entrem no sorteio, cada tabela listada em `SUPPLEMENT_TABLES` (`treasure_store.py`) vira, no banco de tesouro, uma tabela d% no formato das do Básico, com faixas iguais por item (2 itens: 01-50 e 51-100):
+
+| Livro | Tabela do livro | Papel no sorteio (amplia) |
+|---|---|---|
+| Heróis de Arton | 3-1 Armas, 3-3 Armaduras & Escudos | equipamento (8-4), coluna arma / armadura |
+| Heróis de Arton | 3-8 Armas Específicas, 3-9 Armaduras & Escudos Específicos | arma/armadura específica (8-9 / 8-11), pela categoria do item |
+| Heróis de Arton | 3-11 Acessórios Específicos | acessório menor/médio/maior (8-13 a 8-15), pela categoria |
+| Ameaças de Arton | 3-1 Novas Armas, 3-2 Novas Armaduras e Escudos | equipamento (8-4) |
+
+Linhas sem preço ou sem categoria (resto de cabeçalho, nota) ficam fora. O grupo da linha ("Escudos", "Armas Marciais > ...") vai no detalhe do item: a regra "apenas escudos" reconhece broquel e sagna por ele. O Deuses de Arton não tem itens dessas categorias (só itens gerais e melhorias).
+
+**Regra da casa no sorteio**: quando mais de um livro liberado tem itens para a rolagem, um d% escolhe o livro, com faixas proporcionais ao número de itens de cada um (acessório menor: Básico 21 itens e Heróis 23 → 01-48 Básico, 49-100 Heróis; armadura base: Básico 11, Ameaças 4, Heróis 14 → 01-38, 39-52, 53-100); depois rola-se o d% na tabela desse livro, como no Básico. Um item específico de suplemento só sai para um item mágico da mesma categoria (uma arma específica "Maior" do Heróis só num item mágico maior); o Básico não separa os seus por categoria. Livro não liberado fica fora, sem rolagem a mais. O resultado cita o livro e a tabela do item e traz uma nota avisando da regra da casa.
 
 ### Regras aplicadas (`app/services/treasure.py`, Capítulo 8 do livro)
 
-- **Tipo de tesouro**: o da ficha da criatura, ou o informado. Nenhum = sem sorteio; Metade = dinheiro pela metade; Dobro = duas rolagens em cada coluna.
+- **Tipo de tesouro**: o da ficha da criatura, ou o informado. Nenhum = sem sorteio; Metade = dinheiro pela metade; Dobro = duas rolagens em cada coluna; Triplo (Deuses de Arton) = três.
 - **Tabela 8-1**: d% na linha do ND, uma vez na coluna Dinheiro e outra na coluna Itens. ND acima da tabela usa a última linha (com aviso).
 - **Moedas**: `2d6+1x100 T$` → (2d6+1) × 100. TC = 0,1 T$, TO = 10 T$.
 - **Riquezas**: quantidade, d% na coluna da categoria da 8-2, valor pelos dados da tabela e exemplos.
@@ -117,16 +135,19 @@ A LLM continua sem escrever SQL: recebe as linhas certas e completas. A página 
 | `POST /api/tesouro/sortear` | `{"creature": "necromante"}` ou `{"nd": "7", "treasureType": "dobro"}` (`bookId` opcional). Devolve as rolagens, as recompensas, o total em T$ e as fontes, e grava no histórico |
 | `POST /api/tesouro/sortear-grupo` | `{"creatures": [{"creature": "Necromante", "quantity": 2}]}`: uma rolagem automática por unidade (até 10 criaturas e 20 de cada). Devolve os resultados por criatura e o total |
 | `POST /api/tesouro/consultar` | Resultados rolados na mesa: `{"creature": "Necromante", "values": [45, 9]}`, na ordem em que foram pedidos. O sorteio é refeito com esses valores e para na primeira rolagem que falta: devolve `done: false`, os passos já informados (`steps`) e o próximo dado (`next`: `dice` como `2d8`, `count`, `sides` e `purpose` com a tabela e o motivo). Com todos os dados, devolve `done: true` e o tesouro em `result`, gravado no histórico. Valor fora do intervalo do dado: **400** |
-| `GET /api/tesouro/criaturas?q=dragao` | criaturas com ND e tipo de tesouro (para autocompletar) |
+| `GET /api/tesouro/criaturas?q=dragao` | criaturas dos livros liberados, com ND (`nd` e `ndValue`), tipo de tesouro, `bookId` e `bookTitle` (para autocompletar; `limit` até 1000) |
 | `GET /api/tesouro/nds` | NDs da Tabela 8-1 |
 | `GET /api/tesouro/historico?limit=20` | últimos sorteios do usuário (tabela `treasure_rolls` do `nimb.db`) |
+
+Nas rotas com criatura, `creatureBook` (opcional) escolhe o livro quando o mesmo nome existe em mais de um; sem ele vale o primeiro livro liberado (o das tabelas antes dos suplementos). Criatura de livro não liberado: **404**.
 
 Sem livro liberado a resposta é **428**, como nas perguntas; criatura ou ND inexistente, **404**/**400**.
 
 ### Tela (`frontend/V2 - front Studio/src/components/modals/TreasureModal.tsx`)
 
 - Aberta pelo botão **Sorteio de Tesouro** na barra lateral esquerda (abaixo de "Nova Sinapse Neural").
-- **Criaturas**: campo de busca com lista suspensa (nome, ND e tipo de tesouro; setas e Enter funcionam). Escolher a mesma criatura de novo soma 1 na quantidade; a quantidade também muda pelos botões − / + ou digitando (1 a 20).
+- **Separadores**: filtros de **livro** e de **ND** acima da busca (com "Limpar filtros" e a contagem "N de M criaturas"); a lista suspensa sai em ordem de ND, com um cabeçalho fixo por ND.
+- **Criaturas**: campo de busca com lista suspensa (nome, livro, ND e tipo de tesouro; a busca aceita o nome ou o livro; setas e Enter funcionam). Escolher a mesma criatura de novo soma 1 na quantidade; a quantidade também muda pelos botões − / + ou digitando (1 a 20).
 - **Rolagem automática**: um botão sorteia tudo (`sortear-grupo`).
 - **Informar resultados** (consulta nas tabelas com os dados rolados na mesa, `consultar`):
   - um quadro "Dados a rolar" mostra, por criatura, quantos 1d100 rolar na Tabela 8-1 (Dinheiro e Itens, dois de cada no Dobro) e avisa que cada resultado pede os seus dados (moedas como 2d8, 1d6 para o tipo do item, 1d100 nas tabelas 8-2 a 8-15);
@@ -171,6 +192,7 @@ O mínimo de similaridade 0,45 continua respondendo 100% das perguntas do livro.
 - Espaço do tesouro: 180 faixas da Tabela 8-1 (22 NDs × dinheiro/itens), 366 faixas das tabelas 8-2 a 8-15, 82 entradas com ND (78 criaturas e 4 perigos).
 - Tipo de tesouro de todas as criaturas lido da ficha: Padrão 32, Nenhum 29 (11 delas com tesouro especial, como venenos e couro), Metade 12, Dobro 9. Os 4 perigos (Avalanche, Jornada pelos ermos, Sala Esmagadora, Tempestade em Alto Mar) não têm ficha de tesouro e usam Padrão.
 - 9.900 sorteios automáticos (todos os NDs, Padrão/Metade/Dobro): nenhum erro e nenhum resultado sem regra.
+- Com os suplementos (construção de 26/12/2026): 554 criaturas (Básico 82, Ameaças 405, Deuses 67; Triplo: Avatar de Kallyadranoch) e 170 itens de suplemento em tabelas d% (Heróis 150: 59 de equipamento, 17 armas e 10 armaduras específicas, 64 acessórios; Ameaças 20 de equipamento). 5.280 sorteios automáticos com os quatro livros liberados (todos os NDs, Padrão/Metade/Dobro/Triplo): nenhum erro e nenhum resultado sem regra; das fontes citadas, 15.352 do Básico, 2.184 do Heróis e 464 do Ameaças. Com só o Básico liberado, nenhum item de suplemento.
 - Rotas testadas com uma cópia do `nimb.db`: sorteio por criatura (Necromante, ND 7, Dobro) e por ND; 400 para ND inválido, 422 sem criatura nem ND, 404 para criatura inexistente, 428 para usuário sem o livro; histórico gravado.
 
 ## 8. To Do — revisar e ajustar
@@ -182,4 +204,5 @@ O mínimo de similaridade 0,45 continua respondendo 100% das perguntas do livro.
 - [ ] **Ligar linha de tabela à entrada completa**: usar `entries` para trazer, junto da linha da Tabela 1-5 ("Caminho do arcanista"), a descrição da habilidade.
 - [ ] **Extras do tesouro da ficha** ("Padrão mais adaga da Tormenta", "1d4 doses de veneno…") aparecem como nota no sorteio, sem rolagem automática.
 - [ ] **Pré-requisitos de encantos** (Magnífica exige Formidável) não são verificados no sorteio.
-- [ ] **Outro livro**: o mapa de tabelas do tesouro (`SOURCES`) só existe para o `t20-basico`.
+- [x] **Outro livro**: as tabelas de sorteio continuam as do `t20-basico` (`SOURCES`); as criaturas de todos os livros entram no sorteio, e os itens com categoria/preço dos suplementos viram tabelas d% (regra da casa, ver "Itens dos suplementos").
+- [ ] **Itens dos suplementos ainda fora**: esotéricos específicos (Heróis 3-10: o Básico não sorteia esotérico mágico), encantos novos de esotéricos e acessórios (Heróis, sem tabela), itens gerais (Heróis 3-4, Ameaças 3-3, Deuses 1-3: a 8-3 é uma lista fechada), materiais especiais (Ameaças 3-4) e as tabelas de encontros aleatórios (Ameaças, Apêndice D), que não são tesouro.

@@ -122,7 +122,32 @@ python -m vector_builder list
 # Medir a busca (recall@k, MRR, vetorial x híbrida) e calibrar RAG_MIN_SIMILARITY
 # com as perguntas de vector_builder/eval/<id>.json
 python -m vector_builder evaluate --id t20-basico
+
+# O mesmo, buscando em todos os livros prontos: mede se a resposta vem do livro certo
+python -m vector_builder evaluate --id deuses-de-arton --all-books
 ```
+
+### Todos os livros de uma vez (`build-all`)
+
+A lista de livros fica em [`books.json`](books.json) (identificador, título e nome do PDF). Os PDFs ficam na pasta `Livros/` da raiz (fora do Git) e o perfil de cada livro em `profiles/<id>.json`.
+
+```bash
+python -m vector_builder build-all                                  # constrói o que falta ou mudou
+python -m vector_builder build-all --dry-run                        # só os trechos, para revisar
+python -m vector_builder build-all --only deuses-de-arton --force   # refaz um livro
+python -m vector_builder build-all --dir D:\Livros --provider ollama
+```
+
+Um livro é pulado quando o banco dele já foi construído a partir do mesmo PDF (SHA-256) e com o mesmo perfil; `--force` refaz mesmo assim. Aceita as mesmas opções de embeddings e de trechos do `build`.
+
+| Livro | `id` | Perfil |
+|---|---|---|
+| Tormenta20 - Livro Básico | `t20-basico` | `profiles/t20-basico.json` |
+| Tormenta20 - Ameaças de Arton | `ameacas-de-arton` | `profiles/ameacas-de-arton.json` |
+| Tormenta20 - Deuses de Arton | `deuses-de-arton` | `profiles/deuses-de-arton.json` |
+| Tormenta20 - Heróis de Arton | `herois-de-arton` | `profiles/herois-de-arton.json` |
+
+Para incluir um livro novo: coloque o PDF em `Livros/`, acrescente a linha em `books.json`, crie o perfil (comece copiando o de um livro da mesma editora), revise com `build-all --only <id> --dry-run` e construa.
 
 | Opção (`build`) | Padrão | Uso |
 |---|---|---|
@@ -178,7 +203,15 @@ O usuário vê só o resultado de cada verificação. Os valores esperados (fras
 
 Explicação completa e pontos a revisar: [manuais To Do/banco_vetorial_livros.md](../../manuais%20To%20Do/banco_vetorial_livros.md).
 
-- **Perfil tipográfico por livro** (`profiles/<id>.json`): diz qual fonte é título, rodapé, número da página, marca d'água ou capitular.
+- **Perfil tipográfico por livro** (`profiles/<id>.json`): diz qual fonte é título, rodapé, número da página, marca d'água ou capitular. Recursos usados pelos suplementos:
+
+  | Campo | Uso |
+  |---|---|
+  | `"level": 0` | título acima do nível 1 (nome do deus, da distinção, grupo de criaturas): limpa o caminho inteiro |
+  | `"hoist": true` | o PDF grava o título decorativo (ou o título da tabela) no fim da página; a linha sobe para antes da linha mais próxima abaixo dela, na mesma faixa horizontal. Título com `hoist` de uma letra (capitular) ou só número (abertura de capítulo) é descartado como enfeite |
+  | `"role": "text"` | mantém a linha como texto comum, mas permite dar `hoist` a ela (ex.: o epíteto "DEUS DA TORMENTA", que o `title_suffix` junta ao nome) |
+  | `"side_margin"` + `"zone": "side"` | abas na borda lateral da página (Ameaças de Arton); desligado quando o perfil não define `side_margin` |
+  | `"body": [ {...}, {...} ]` | várias faixas de texto corrido (ex.: Iowan Roman até 10,3 pt, mas Bold só até 9,85 pt, para o cabeçalho de tabela em Bold 10 não encerrar a tabela) |
 - **Extração por linha e fonte (PyMuPDF)**, na ordem do conteúdo do PDF, que respeita as colunas. Tabelas viram linhas `a | b | c`.
 - **Marca d'água, rodapé e páginas sem conteúdo** (capa, sumário, índice, ficha) removidos. A construção é interrompida se sobrar um e-mail no texto.
 - **Um trecho por entrada do livro** (magia, ameaça, raça, poder, quadro, tabela), com o caminho de títulos (`Arcanista > Habilidades de Classe > Familiares Arcanos`).
@@ -196,11 +229,15 @@ Cada `books/<id>/` tem:
 
 Se o PDF não tiver camada de texto (digitalizado sem OCR), o construtor avisa. Rode um OCR antes (ex.: `ocrmypdf`).
 
-## 6. Próxima etapa
+## 6. Busca em vários livros
 
-Ligar a busca ao chat em `app/controllers/query_controller.py`:
+A pergunta consulta os livros liberados do usuário (`book_access`) que têm banco pronto (`app/controllers/query_controller.py` → `app/services/retrieval.py`):
 
-1. pegar os livros liberados do usuário (`book_access`);
-2. gerar o embedding da pergunta com o provedor e o modelo do `manifest.json`: `query_embedder(manifest["embedding"]).embed_query(pergunta)`, em `app/services/embeddings.py` (já aplica o `query_prefix`, usa o `OLLAMA_URL` da API e fica em cache entre perguntas);
-3. buscar os trechos mais próximos na versão ativa de cada livro (`book_catalog.chroma_path(id)`);
-4. incluir os trechos no prompt e devolver livro, página e trecho na resposta.
+1. cada livro é aberto na versão ativa (`manifest.json`) e a pergunta vira vetor com o modelo dele (um embedding por modelo, reaproveitado entre os livros);
+2. **busca vetorial**: os `RAG_CANDIDATES` trechos mais próximos de cada livro são reunidos e reordenados pela similaridade cosseno, ficando os `RAG_CANDIDATES` melhores no total;
+3. **busca por palavras (BM25)**: IDF e tamanho médio vêm da soma das estatísticas dos livros consultados, então as notas são as de um índice único com esses livros;
+4. as duas classificações globais são combinadas por RRF, passam pelo mínimo `RAG_MIN_SIMILARITY` e os `RAG_TOP_K` melhores vão para o prompt, com livro e página.
+
+Com um livro só, o resultado é idêntico ao da busca por livro. Com vários, um livro que não tem nada sobre a pergunta não ganha vaga só por ter sido consultado (antes, o RRF era por livro e o 1º lugar de cada livro empatava).
+
+Por que um banco por livro, e não uma coleção única com todos os livros: ver [docs/bancos_por_livro.md](../../docs/bancos_por_livro.md).

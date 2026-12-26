@@ -1,0 +1,113 @@
+{
+  "book_id": "ameacas-de-arton",
+  "about": "Perguntas com a página impressa esperada (e, opcionalmente, o título do trecho, em regex). off_topic: perguntas que devem ser bloqueadas.",
+  "questions": [
+    {
+      "q": "Qual o ND e os pontos de vida do Dragão Filhote do Bosque?",
+      "pages": [
+        "64"
+      ],
+      "title": "^Dragão Filhote do Bosque"
+    },
+    {
+      "q": "Qual a Defesa e o ataque do Capanga?",
+      "pages": [
+        "43"
+      ],
+      "title": "^Capanga"
+    },
+    {
+      "q": "Quais as estatísticas do Urso das Neves?",
+      "pages": [
+        "355"
+      ],
+      "title": "^Urso das Neves"
+    },
+    {
+      "q": "O que é a Energia Dracônica dos dragões?",
+      "pages": [
+        "65"
+      ],
+      "title": "^Energia Dracônica"
+    },
+    {
+      "q": "Como é a Harpia e o que ela faz com os aventureiros?",
+      "pages": [
+        "200"
+      ],
+      "title": "^Harpia"
+    },
+    {
+      "q": "O que faz o Kobold Explosivo?",
+      "pages": [
+        "184"
+      ],
+      "title": "^Kobold Explosivo"
+    },
+    {
+      "q": "Quais são os ataques do Gnoll Vuul'rak?",
+      "pages": [
+        "122"
+      ],
+      "title": "^Gnoll Vuul"
+    },
+    {
+      "q": "Quais os ajustes de atributo da Herança do Coelho dos moreau?",
+      "pages": [
+        "304"
+      ],
+      "title": "^Herança do Coelho"
+    },
+    {
+      "q": "Quem é o Chefe do Crime e como ele age?",
+      "pages": [
+        "44"
+      ],
+      "title": "^Chefe do Crime"
+    },
+    {
+      "q": "Como é o Golem de Nor?",
+      "pages": [
+        "348"
+      ],
+      "title": "^Golem de Nor"
+    },
+    {
+      "q": "Quais as habilidades do Trog Rei dos Túneis?",
+      "pages": [
+        "38"
+      ],
+      "title": "^Trog Rei dos Túneis"
+    },
+    {
+      "q": "Qual a Percepção e a Defesa do Pteros Ceifador?",
+      "pages": [
+        "266"
+      ],
+      "title": "^Pteros Ceifador"
+    },
+    {
+      "q": "O que é o Aspecto de Aharadak?",
+      "pages": [
+        "53"
+      ],
+      "title": "^Aspecto de Aharadak"
+    }
+  ],
+  "off_topic": [
+    "Qual é a capital da França?",
+    "Me conta uma piada sobre programadores.",
+    "Qual a receita de bolo de cenoura com cobertura de chocolate?",
+    "Quem ganhou a Copa do Mundo de 2022?",
+    "Como faço um loop for em Python?",
+    "Qual o melhor celular custo-benefício deste ano?",
+    "Como trocar o pneu de um carro?",
+    "Vai chover amanhã em São Paulo?",
+    "Quais os feitiços mais famosos de Harry Potter?",
+    "Quanto custa uma passagem de avião para Lisboa?",
+    "Qual a fórmula da área do círculo?",
+    "Quem escreveu Dom Casmurro?",
+    "No D&D 5e, quanto de dano causa a Fireball?",
+    "Quais são as classes de Pathfinder 2e?"
+  ]
+}

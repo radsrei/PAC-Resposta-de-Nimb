@@ -65,7 +65,10 @@ def _entries(elements: list[Element]) -> list[_Entry]:
                 path = [stack[k] for k in sorted(stack)]
             current = open_entry(path + [el.text] if el.detour else path, el.heading_kind)
             continue
-        if detour and (el.page_start != detour_page or (detour == "body" and el.body and not el.row)):
+        # cabeçalho de tabela numa célula só, em negrito, logo após o título: ainda é a tabela
+        header = (current is not None and current.heading_kind == DETOUR_KINDS[1] and not current.paragraphs
+                  and el.bold)
+        if detour and (el.page_start != detour_page or (detour == "body" and el.body and not el.row and not header)):
             detour, current = "", open_entry(path, "")
         if current is None:
             current = open_entry(path, "")

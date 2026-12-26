@@ -12,6 +12,7 @@ FOOTNOTE = re.compile(r"^(\D*[^\W\d]{2})([1-9])$")
 NOTE = re.compile(r"^\S{1,3}[A-ZÀ-Ú][a-zà-ú]")
 RANGE = re.compile(r"^(\d+)(?:-(\d+))?$")
 EMPTY = ("", "—", "-")
+HOLD = 6  # linhas guardadas à espera de um cabeçalho numa célula só
 
 
 def slug(text: str) -> str:
@@ -149,6 +150,7 @@ class _Builder:
         self.open: dict[int, Row] = {}
         self.buffer: dict[int, list[Row]] = {}
         self.page = 0
+        self.held: list[tuple[Element, list[tuple[float, float, str]]]] = []
 
     def _release(self) -> None:
         for s in sorted(self.buffer):
@@ -169,6 +171,11 @@ class _Builder:
     def _flush(self, data: list[tuple[float, float, str]] | None = None) -> None:
         stacked = _stack(self.pending)
         self.pending, self.complete = [], False
+        if len(stacked) == 1 and data and len(data) > 1 and not self.columns:
+            split = _split(stacked, data)
+            if len(split) > 1:
+                self._set_header(split)
+                return
         if len(stacked) > 1:
             self._set_header(_split(stacked, data) if data and len(data) > len(stacked) else stacked)
         elif stacked and not self.columns:
@@ -198,10 +205,18 @@ class _Builder:
             first = self.columns[segment.start].name
             previous = self.open.get(s)
             if not values[first] and previous and previous.group == self._group(s):
+                if not any(v for k, v in previous.cells.items() if k != first):
+                    # o nome veio sozinho numa linha (quebrado em duas) e o resto da linha vem agora
+                    previous.cells.update({k: v for k, v in values.items() if k != first})
+                    continue
                 values[first] = previous.cells[first]
             row = Row(self._group(s), values, top=self.top, page=self.page)
             self.buffer.setdefault(s, []).append(row)
             self.open[s] = row
+
+    def _inner(self, x0: float, x1: float) -> bool:
+        index = min(range(len(self.columns)), key=lambda i: self.columns[i].distance(x0, x1))
+        return all(index != seg.start for seg in self.segments)
 
     def _continue(self, x0: float, x1: float, text: str) -> bool:
         index = min(range(len(self.columns)), key=lambda i: self.columns[i].distance(x0, x1))
@@ -235,14 +250,37 @@ class _Builder:
                 cells.append((x0, x1, text))
         return cells
 
+    def _header_words(self) -> int:
+        """Palavras do cabeçalho pendente quando ele veio numa célula só ("Armadura/Escudo Categoria Preço")."""
+        stacked = _stack(self.pending)
+        return len(stacked[0][2].split()) if len(stacked) == 1 and not self.columns else 0
+
     def feed(self, el: Element) -> None:
         self.page = el.page_start
         cells = self._cells(el)
         if not cells:
             return
+        words = self._header_words() if not el.bold else 0
+        if words > 1 and len(cells) < words and len(self.held) < HOLD:
+            # linhas antes da primeira com todas as colunas: esperam o cabeçalho ser dividido
+            self.held.append((el, cells))
+            return
+        if self.held:
+            held, self.held = self.held, []
+            self._flush(cells if len(cells) >= words else held[0][1])
+            for old, old_cells in held:
+                self.page = old.page_start
+                self._feed(old, old_cells)
+            self.page = el.page_start
+        self._feed(el, cells)
+
+    def _feed(self, el: Element, cells: list[tuple[float, float, str]]) -> None:
         text = cells[0][2]
         if len(cells) == 1 and not el.bold and (len(text) > 70 or NOTE.match(text)):
-            self.table.notes.append(text)
+            # texto longo numa coluna de dentro (ex.: "Exemplos" em várias linhas) continua a linha aberta
+            # (rodapé com marcador, como "1Apenas escudos...", segue como nota)
+            if NOTE.match(text) or not (self.columns and self._inner(*cells[0][:2]) and self._continue(*cells[0])):
+                self.table.notes.append(text)
             return
         if el.bold and len(cells) > 1 and (self.complete or self.columns) and self._labels(cells):
             if self.pending:
@@ -269,6 +307,12 @@ class _Builder:
         self._add_row(_assign(cells, self.columns))
 
     def finish(self) -> Table:
+        if self.held:
+            held, self.held = self.held, []
+            self._flush(held[0][1])
+            for old, old_cells in held:
+                self.page = old.page_start
+                self._feed(old, old_cells)
         self._release()
         categories = len(set(self.tops)) > 1
         for row in self.table.rows:

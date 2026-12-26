@@ -50,13 +50,17 @@ class _Line:
     cells: list[tuple[float, float, str]]
     block: int
     bold: bool
+    hoist: bool = False
+    bbox: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
 
 
-def _zone(bbox, height: float, margin: float) -> str:
+def _zone(bbox, height: float, margin: float, width: float = 0.0, side: float = 0.0) -> str:
     if bbox[3] <= height * margin:
         return "top"
     if bbox[1] >= height * (1 - margin):
         return "bottom"
+    if side and (bbox[2] <= width * side or bbox[0] >= width * (1 - side)):
+        return "side"
     return "body"
 
 
@@ -120,18 +124,51 @@ def _glue(parts: list[str]) -> str:
     return " ".join(text.split())
 
 
+def _hoisted(lines: list[_Line]) -> list[_Line]:
+    """
+    Sobe as linhas marcadas com `hoist`, que o PDF grava fora de ordem:
+
+    - se há um título na mesma altura e à esquerda (ex.: "ND 3" ao lado do nome da
+      criatura), a linha vai logo depois dele;
+    - senão, vai para antes da linha comum mais próxima abaixo dela, na mesma faixa
+      horizontal (títulos decorativos grandes vêm no fim da página, depois do texto
+      que eles abrem).
+    """
+    lifted = [line for line in lines if line.hoist]
+    if not lifted:
+        return lines
+    result = [line for line in lines if not line.hoist]
+    for line in lifted:
+        x0, y0, x1, y1 = line.bbox
+        # só texto (o "ND 3"): um título com hoist ao lado de outro título é de outra coluna
+        beside = [(other.bbox[2], i) for i, other in enumerate(result)
+                  if line.rule is None and other.rule is not None
+                  and other.bbox[1] < y1 and other.bbox[3] > y0 and other.bbox[2] <= x0 + 2]
+        if beside:
+            result.insert(max(beside)[1] + 1, line)
+            continue
+        below = [(other.bbox[1], i) for i, other in enumerate(result)
+                 if not other.hoist and other.bbox[1] >= y1 - 2 and other.bbox[0] < x1 and other.bbox[2] > x0]
+        result.insert(min(below)[1] if below else len(result), line)
+    return result
+
+
 class _PageReader:
     def __init__(self, page, profile: Profile, printed: dict[int, str]):
         self.page, self.profile, self.printed = page, profile, printed
         self.dropcap = ""
 
-    def _keep(self, span: dict) -> tuple[str, FontRule | None] | None:
+    def _keep(self, span: dict) -> tuple[str, FontRule | None, bool] | None:
+        """(texto, regra de título ou None, sobe na página) ou None para descartar o trecho."""
         text = EMAIL.sub("", span["text"])
         if not text.strip():
             return None
-        zone = _zone(span["bbox"], self.page.rect.height, self.profile.margin)
-        rule = self.profile.rule_for(span["font"], span["size"], zone)
+        rect = self.page.rect
+        zone = _zone(span["bbox"], rect.height, self.profile.margin, rect.width, self.profile.side_margin)
+        rule = self.profile.rule_for(span["font"], span["size"], zone, text)
         role = rule.role if rule else None
+        if role == "heading" and rule.hoist and (len(text.strip()) == 1 or text.strip().isdigit()):
+            role = "decor"  # título decorativo de uma letra (capitular) ou só número (abertura de capítulo)
         if role == "page_number" or (role is None and zone != "body" and text.strip().isdigit()):
             self.printed[self.page.number + 1] = text.strip()
             return None
@@ -141,7 +178,7 @@ class _PageReader:
             letter = text.strip()
             self.dropcap = letter if len(letter) == 1 and letter.isalpha() else self.dropcap
             return None
-        return text, rule if role == "heading" else None
+        return text, rule if role == "heading" else None, bool(rule and rule.hoist)
 
     def _heading(self, cells: list) -> FontRule | None:
         suffix = self.profile.title_suffix
@@ -164,17 +201,18 @@ class _PageReader:
             for n, text in enumerate(span["text"].split("\t")):
                 kept = self._keep({**span, "text": text})
                 if kept:
-                    yield span, (" " if space else "") + kept[0], kept[1], split or n > 0
+                    yield span, (" " if space else "") + kept[0], kept[1], split or n > 0, kept[2]
                     split, space = False, False
             split = split or span["text"].endswith("\t")
 
     def _row(self, row: list[dict], block: int, left: float) -> _Line | None:
-        cells, spans, previous = [], [], None
+        cells, spans, previous, hoist = [], [], None, False
         for line in sorted(row, key=lambda l: l["bbox"][0]):
             body = all(self.profile.is_body(s["font"], s["size"]) for s in line["spans"] if s["text"].strip())
             gap = CELL_GAP if body and (previous is None or previous[1]) else TABLE_GAP
             new_line = True
-            for span, text, rule, split in self._segments(line):
+            for span, text, rule, split, lift in self._segments(line):
+                hoist = hoist or lift
                 apart = previous is not None and new_line and line["bbox"][0] - previous[0] > gap
                 if not cells or split or apart:
                     cells.append([span["bbox"][0], span["bbox"][2], [[text]], []])
@@ -195,7 +233,7 @@ class _PageReader:
             texts[:2] = [f"{texts[0]} {texts[1]}"]
             cells[:2] = [[cells[0][0], cells[1][1], [], cells[0][3] + cells[1][3]]]
         rule = self._heading([(x0, x1, text, rules) for (x0, x1, _, rules), text in zip(cells, texts)])
-        if self.dropcap and rule is None:
+        if self.dropcap and (rule is None or rule.hoist):
             texts[0], self.dropcap = self.dropcap + texts[0], ""
         return _Line(
             text=" ".join(texts) if rule else " | ".join(texts),
@@ -205,6 +243,9 @@ class _PageReader:
             cells=[(round(x0, 1), round(x1, 1), text) for (x0, x1, _, _), text in zip(cells, texts)],
             block=block,
             bold=all(BOLD.search(span["font"]) for span in spans),
+            hoist=hoist,
+            bbox=(min(l["bbox"][0] for l in row), min(l["bbox"][1] for l in row),
+                  max(l["bbox"][2] for l in row), max(l["bbox"][3] for l in row)),
         )
 
     def lines(self) -> list[_Line]:
@@ -214,7 +255,7 @@ class _PageReader:
                 continue
             left = min(l["bbox"][0] for l in block["lines"])
             result.extend(line for row in _rows(block["lines"]) if (line := self._row(row, index, left)))
-        return result
+        return _hoisted(result)
 
 
 def _add(elements: list[Element], line: _Line, page: int, chapter: str, previous: _Line | None,
@@ -254,6 +295,11 @@ def _add(elements: list[Element], line: _Line, page: int, chapter: str, previous
         last.page_end = page
         if last.bold and line.bold:
             last.cells = last.cells + line.cells
+        elif (len(last.cells) == 1 and len(line.cells) == 1 and line.text[:1].islower()
+              and abs(last.cells[0][0] - line.cells[0][0]) <= INDENT):
+            # nome de tabela em duas linhas ("Ampulheta da" / "harmonia temporal"): a célula leva o texto todo
+            x0, x1, cell = last.cells[0]
+            last.cells = [(x0, max(x1, line.cells[0][1]), _join(cell, line.text))]
     else:
         elements.append(Element("text", line.text, chapter, page, page, body=line.body, row=row,
                                 bold=line.bold, cells=line.cells))

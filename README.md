@@ -163,6 +163,7 @@ python -m vector_builder build "C:\Livros\T20 Basico.pdf" --id t20-basico --titl
 # cadastrar no catálogo e construir o banco
 python -m vector_builder build "C:\Livros\T20 Basico.pdf" --id t20-basico --title "Tormenta20 - Livro Básico"
 
+python -m vector_builder build-all                # todos os livros de vector_builder/books.json (PDFs em Livros/)
 python -m vector_builder list                     # catálogo e estado dos bancos
 python -m vector_builder check "C:\copia.pdf"     # testar se um PDF seria aceito
 python -m vector_builder evaluate --id t20-basico # medir a busca e calibrar RAG_MIN_SIMILARITY
@@ -293,3 +294,4 @@ bw status | jq -r .status               # esperado: unlocked
 Rafael dos Santos Pereira — Engenharia de Software, Católica SC.
 
 <!-- ======================== FIM DO README PROPOSTO ======================== -->
+

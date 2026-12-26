@@ -1,0 +1,37 @@
+{
+  "name": "Tormenta20 - Deuses de Arton (Jambô, PDF InDesign 2025)",
+  "margin": 0.08,
+  "body": [
+    {"font": "^IowanOldStyle-(Roman|Italic|BoldItalic|Black)$", "size": [9.25, 10.3]},
+    {"font": "^IowanOldStyle-Bold$", "size": [9.25, 9.85]}
+  ],
+  "rules": [
+    {"role": "drop",        "font": "^Helvetica"},
+    {"role": "drop",        "font": "^IowanOldStyle-Bold$",   "size": [9.75, 10.25], "zone": "bottom"},
+    {"role": "page_number", "font": "^Tormenta20-Regular$",   "size": [10.75, 11.25], "zone": "bottom"},
+    {"role": "drop",        "font": "^SourceSansPro-Bold$",   "size": [7.75, 8.25]},
+    {"role": "decor",       "font": "^Tormenta20",            "size": [77, 78.5]},
+    {"role": "heading",     "font": "^Tormenta20-Regular$",   "size": [38, 999], "zone": "body", "level": 0, "kind": "secao", "hoist": true},
+    {"role": "text",        "font": "^LetterGothicStd-Bold$", "size": [19, 21], "hoist": true},
+    {"role": "decor",       "font": "^Tormenta20",            "size": [28, 999]},
+    {"role": "drop",        "font": "^Tormenta20",            "size": [17.5, 20.5]},
+    {"role": "drop",        "font": "^Tormenta20-Regular-SC"},
+    {"role": "text",        "font": "^Tormenta20-Regular$",   "size": [13.5, 16.5], "zone": "body", "hoist": true, "pattern": "^ND\\s"},
+    {"role": "heading",     "font": "^Tormenta20-Regular$",   "size": [25.5, 27.5], "zone": "body", "level": 1, "kind": "secao"},
+    {"role": "heading",     "font": "^Tormenta20-Regular$",   "size": [20.5, 23.5], "zone": "body", "level": 2, "kind": "secao"},
+    {"role": "heading",     "font": "^Tormenta20-Regular$",   "size": [14.75, 16.5], "zone": "body", "level": 3, "kind": "entrada"},
+    {"role": "heading",     "font": "^Tormenta20-Regular$",   "size": [10.75, 11.25], "zone": "body", "level": 3, "kind": "entrada"},
+    {"role": "heading",     "font": "^SourceSansPro-Bold$",   "size": [12.5, 13.5], "zone": "body", "level": 3, "kind": "quadro", "detour": "page"},
+    {"role": "heading",     "font": "^IowanOldStyle-Bold$",   "size": [10.75, 12.5], "zone": "body", "level": 3, "kind": "tabela", "detour": "body", "hoist": true}
+  ],
+  "skip_sections": ["Capa", "Créditos", "Sumário", "4ª Capa"],
+  "title_suffix": "^(ND\\s|DEUSA? D)",
+  "kinds": [
+    {"kind": "ameaca",      "title": "\\bND\\s"},
+    {"kind": "magia",       "text": "^(Arcana|Divina|Universal) \\d"},
+    {"kind": "personagem",  "chapter": "^Capítulo 1"},
+    {"kind": "distincao",   "chapter": "^Capítulo 2"},
+    {"kind": "divindade",   "chapter": "^Capítulo 3"},
+    {"kind": "ameaca",      "chapter": "^Capítulo 4"}
+  ]
+}

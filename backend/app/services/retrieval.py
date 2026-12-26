@@ -2,7 +2,9 @@
 Busca dos trechos mais próximos da pergunta nos livros liberados.
 
 Híbrida: os candidatos da busca vetorial (sentido) e da busca por palavras (BM25:
-nomes, tabelas, termos exatos) são combinados por RRF. Todo trecho passa pelo
+nomes, tabelas, termos exatos) são combinados por RRF. Cada livro tem o seu banco,
+mas as duas classificações são globais (todos os livros consultados juntos), para
+que a nota de um trecho dependa da relevância e não de quantos livros entraram. Todo trecho passa pelo
 mesmo filtro de similaridade vetorial mínima, que barra perguntas fora do livro.
 Trechos de tabela (a tabela ou uma linha dela) viram a tabela organizada do SQLite
 do livro, com só as linhas encontradas quando a tabela é grande.
@@ -55,49 +57,90 @@ def _collection(chroma_dir: str, name: str):
     return client.get_collection(name)
 
 
-def _ranked(book_id: str, manifest: dict, collection, question: str, vector: list[float],
-            hybrid: bool, candidates: int) -> dict[str, float]:
-    scores: dict[str, float] = defaultdict(float)
-    dense = collection.query(query_embeddings=[vector], n_results=candidates, include=[])["ids"][0]
-    for rank, doc_id in enumerate(dense, start=1):
-        scores[doc_id] += 1 / (RRF_K + rank)
-    if hybrid:
-        index = lexical.book_index(book_id, str(book_catalog.book_dir(book_id) / "chunks.jsonl"), manifest["built_at"])
-        for rank, (doc_id, _) in enumerate(index.search(question, candidates), start=1):
-            scores[doc_id] += settings.rag_lexical_weight / (RRF_K + rank)
-    return scores
+@dataclass
+class _Book:
+    """Um livro na busca: manifesto, coleção do Chroma e o vetor da pergunta no modelo dele."""
+    book_id: str
+    manifest: dict
+    collection: object
+    vector: list[float]
 
 
-def _search_book(book_id: str, question: str, vectors: dict, hybrid: bool, candidates: int) -> list[Passage]:
+def _open_book(book_id: str, question: str, vectors: dict) -> _Book | None:
     manifest = book_catalog.vector_manifest(book_id)
     if manifest is None:
-        return []
+        return None
     info = manifest["embedding"]
     key = (info.get("provider"), info["model"], info.get("query_prefix", ""))
     if key not in vectors:
         vectors[key] = query_embedder(info).embed_query(question)
-    vector = vectors[key]
     try:
         collection = _collection(str(book_catalog.chroma_path(book_id)), manifest["collection"])
-        scores = _ranked(book_id, manifest, collection, question, vector, hybrid, candidates)
-        found = collection.get(ids=list(scores), include=["documents", "metadatas", "embeddings"])
     except RetrievalError:
         raise
     except Exception as exc:
-        logger.exception("Falha ao consultar o banco do livro %s", book_id)
+        logger.exception("Falha ao abrir o banco do livro %s", book_id)
         raise RetrievalError(f"Não foi possível consultar o banco do livro '{manifest['title']}'.") from exc
+    return _Book(book_id, manifest, collection, vectors[key])
 
+
+def _guarded(book: _Book, action):
+    try:
+        return action()
+    except RetrievalError:
+        raise
+    except Exception as exc:
+        logger.exception("Falha ao consultar o banco do livro %s", book.book_id)
+        raise RetrievalError(f"Não foi possível consultar o banco do livro '{book.manifest['title']}'.") from exc
+
+
+def _dense(books: list[_Book], candidates: int) -> list[str]:
+    """
+    Os `candidates` trechos mais próximos entre todos os livros. Os vetores são
+    normalizados e o Chroma usa distância cosseno: similaridade = 1 - distância,
+    comparável entre livros construídos com o mesmo modelo.
+    """
+    found: list[tuple[float, str]] = []
+    for book in books:
+        result = _guarded(book, lambda: book.collection.query(
+            query_embeddings=[book.vector], n_results=candidates, include=["distances"]))
+        found += [(1 - distance, doc_id) for doc_id, distance in zip(result["ids"][0], result["distances"][0])]
+    found.sort(key=lambda item: item[0], reverse=True)
+    return [doc_id for _, doc_id in found[:candidates]]
+
+
+def _lexical(books: list[_Book], question: str, candidates: int) -> list[str]:
+    indexes = [
+        lexical.book_index(b.book_id, str(book_catalog.book_dir(b.book_id) / "chunks.jsonl"), b.manifest["built_at"])
+        for b in books
+    ]
+    return [doc_id for doc_id, _ in lexical.search_many(indexes, question, candidates)]
+
+
+def _ranked(books: list[_Book], question: str, hybrid: bool, candidates: int) -> dict[str, float]:
+    """RRF sobre as posições globais (todos os livros juntos) da busca vetorial e da busca por palavras."""
+    scores: dict[str, float] = defaultdict(float)
+    for rank, doc_id in enumerate(_dense(books, candidates), start=1):
+        scores[doc_id] += 1 / (RRF_K + rank)
+    if hybrid:
+        for rank, doc_id in enumerate(_lexical(books, question, candidates), start=1):
+            scores[doc_id] += settings.rag_lexical_weight / (RRF_K + rank)
+    return scores
+
+
+def _passages(book: _Book, scores: dict[str, float], ids: list[str]) -> list[Passage]:
+    found = _guarded(book, lambda: book.collection.get(ids=ids, include=["documents", "metadatas", "embeddings"]))
     return [
         Passage(
-            book_id=book_id,
-            book_title=manifest["title"],
+            book_id=book.book_id,
+            book_title=book.manifest["title"],
             title=meta.get("title", ""),
             path=meta.get("path", ""),
             chapter=meta.get("chapter", ""),
             kind=meta.get("kind", ""),
             page=str(meta.get("printed_start") or meta.get("page_start") or ""),
             text=document,
-            similarity=round(sum(a * b for a, b in zip(vector, embedding)), 4),
+            similarity=round(sum(a * b for a, b in zip(book.vector, embedding)), 4),
             score=scores[doc_id],
             table=meta.get("table") or "",
             rows=(meta["row"],) if meta.get("row") else (),
@@ -146,12 +189,24 @@ def warm_up() -> None:
 
 def search(book_ids: list[str], question: str, k: int | None = None, hybrid: bool | None = None,
            min_similarity: float | None = None, candidates: int | None = None) -> list[Passage]:
-    """Os `k` trechos mais bem colocados entre todos os livros, acima da similaridade mínima."""
+    """
+    Os `k` trechos mais bem colocados entre todos os livros, acima da similaridade mínima.
+
+    Cada livro tem o seu banco; a classificação é uma só para todos: um livro que não
+    tem nada sobre a pergunta não ganha vaga só por ter sido consultado.
+    """
     k = k or settings.rag_top_k
     hybrid = settings.rag_hybrid if hybrid is None else hybrid
     floor = settings.rag_min_similarity if min_similarity is None else min_similarity
     candidates = candidates or settings.rag_candidates
     vectors: dict = {}
-    passages = [p for book_id in book_ids for p in _search_book(book_id, question, vectors, hybrid, candidates)]
+    books = [book for book_id in dict.fromkeys(book_ids) if (book := _open_book(book_id, question, vectors))]
+    if not books:
+        return []
+    scores = _ranked(books, question, hybrid, candidates)
+    by_book: dict[str, list[str]] = defaultdict(list)
+    for doc_id in scores:
+        by_book[doc_id.split(":", 1)[0]].append(doc_id)
+    passages = [p for book in books if by_book.get(book.book_id) for p in _passages(book, scores, by_book[book.book_id])]
     relevant = sorted((p for p in passages if p.similarity >= floor), key=lambda p: p.score, reverse=True)
     return _merge_tables(relevant[: k * 3])[:k]

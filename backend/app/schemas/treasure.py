@@ -9,8 +9,10 @@ class TreasureRollPayload(CamelModel):
     book_id: str | None = Field(None, max_length=64)
     creature: str | None = Field(None, max_length=120)
     nd: str | None = Field(None, pattern=r"^\d{1,2}(/\d)?$")
+    # Livro da criatura, quando o mesmo nome existe em mais de um livro
+    creature_book: str | None = Field(None, max_length=64)
     # Vazio = o tipo da ficha da criatura (ou Padrão, quando só o ND é informado)
-    treasure_type: Literal["padrao", "metade", "dobro", "nenhum"] | None = None
+    treasure_type: Literal["padrao", "metade", "dobro", "triplo", "nenhum"] | None = None
 
     @model_validator(mode="after")
     def creature_or_nd(self):
@@ -19,11 +21,12 @@ class TreasureRollPayload(CamelModel):
         return self
 
 
-TreasureType = Literal["padrao", "metade", "dobro", "nenhum"]
+TreasureType = Literal["padrao", "metade", "dobro", "triplo", "nenhum"]
 
 
 class TreasureGroupItem(CamelModel):
     creature: str = Field(..., min_length=1, max_length=120)
+    creature_book: str | None = Field(None, max_length=64)
     quantity: int = Field(1, ge=1, le=20)
     treasure_type: TreasureType | None = None
 
@@ -32,6 +35,7 @@ class TreasureLookupPayload(CamelModel):
     """Resultados rolados na mesa para uma criatura, na ordem em que o sistema pediu."""
     book_id: str | None = Field(None, max_length=64)
     creature: str = Field(..., min_length=1, max_length=120)
+    creature_book: str | None = Field(None, max_length=64)
     treasure_type: TreasureType | None = None
     values: list[Annotated[int, Field(ge=1, le=10000)]] = Field(default_factory=list, max_length=300)
 
@@ -61,9 +65,12 @@ class ColumnRollOut(CamelModel):
 class CreatureOut(CamelModel):
     name: str
     nd: str
+    nd_value: float = 0.0
     treasure: str
     treasure_note: str = ""
     page: str = ""
+    book_id: str = ""
+    book_title: str = ""
 
 
 class TreasureRollOut(CamelModel):
