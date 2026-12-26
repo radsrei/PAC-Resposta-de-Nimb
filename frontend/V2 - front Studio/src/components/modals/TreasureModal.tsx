@@ -19,7 +19,14 @@ const TYPE_STYLE: Record<string, string> = {
   Padrão: 'bg-[#39D98A]/10 text-[#39D98A] border-[#39D98A]/30',
   Metade: 'bg-amber-400/10 text-amber-300 border-amber-400/30',
   Dobro: 'bg-[#A259FF]/15 text-[#d8b9ff] border-[#A259FF]/40',
+  Triplo: 'bg-[#FF5FA2]/15 text-[#ffb3d4] border-[#FF5FA2]/40',
 };
+
+/** A mesma criatura pode existir em mais de um livro: a chave é livro + nome. */
+const creatureKey = (creature: TreasureCreature) => `${creature.bookId}|${creature.name}`;
+
+/** Nome curto do livro ("Tormenta20 - Ameaças de Arton" -> "Ameaças de Arton"). */
+const shortBook = (creature: TreasureCreature) => creature.bookTitle.replace(/^Tormenta20\s*-\s*/, '');
 
 interface Selected {
   creature: TreasureCreature;
@@ -44,9 +51,9 @@ const normalize = (text: string) =>
 const formatValue = (value: number) =>
   `T$ ${value.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}`;
 
-/** d% da Tabela 8-1 por coluna: 1 (Padrão/Metade), 2 (Dobro) ou nenhum (sem tesouro na tabela). */
+/** d% da Tabela 8-1 por coluna: 1 (Padrão/Metade), 2 (Dobro), 3 (Triplo) ou nenhum (sem tesouro na tabela). */
 const rollsPerColumn = (creature: TreasureCreature) =>
-  creature.treasure === 'Nenhum' ? 0 : creature.treasure === 'Dobro' ? 2 : 1;
+  creature.treasure === 'Nenhum' ? 0 : creature.treasure === 'Triplo' ? 3 : creature.treasure === 'Dobro' ? 2 : 1;
 
 /** Soma dos dados pedidos; no d% "00" vale 100. undefined = fora do intervalo possível. */
 const parseRoll = (raw: string, request: TreasureDiceRequest): number | undefined => {
@@ -93,6 +100,9 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
   const [creatures, setCreatures] = useState<TreasureCreature[]>([]);
   const [loadingCreatures, setLoadingCreatures] = useState(false);
   const [query, setQuery] = useState('');
+  // Separadores da busca: livro da ficha e ND ('' = todos)
+  const [bookFilter, setBookFilter] = useState('');
+  const [ndFilter, setNdFilter] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
   const [selected, setSelected] = useState<Selected[]>([]);
@@ -121,16 +131,33 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
       .finally(() => setLoadingCreatures(false));
   }, [isOpen, creatures.length]);
 
+  // Opções dos filtros: livros na ordem em que chegam (Livro Básico primeiro) e NDs em ordem numérica
+  const bookOptions = useMemo(
+    () => Array.from(new Map(creatures.map((c) => [c.bookId, shortBook(c)])).entries()),
+    [creatures]
+  );
+  const ndOptions = useMemo(
+    () =>
+      Array.from(new Map(creatures.map((c) => [c.nd, c.ndValue])).entries())
+        .sort((a, b) => a[1] - b[1])
+        .map(([nd]) => nd),
+    [creatures]
+  );
+
+  // Lista em ordem de ND (e nome), para os separadores por ND no menu
   const filtered = useMemo(() => {
     const term = normalize(query);
-    return creatures.filter((c) => normalize(c.name).includes(term));
-  }, [creatures, query]);
+    return creatures
+      .filter((c) => (!bookFilter || c.bookId === bookFilter) && (!ndFilter || c.nd === ndFilter))
+      .filter((c) => normalize(c.name).includes(term) || normalize(c.bookTitle).includes(term))
+      .sort((a, b) => a.ndValue - b.ndValue || a.name.localeCompare(b.name, 'pt-BR'));
+  }, [creatures, query, bookFilter, ndFilter]);
 
   // Modo informado: cada unidade é consultada à parte, na ordem da lista
   const units = useMemo<Unit[]>(
     () =>
       selected.flatMap(({ creature, quantity }) =>
-        Array.from({ length: quantity }, (_, unit) => ({ key: `${creature.name}|${unit}`, creature, unit }))
+        Array.from({ length: quantity }, (_, unit) => ({ key: `${creatureKey(creature)}|${unit}`, creature, unit }))
       ),
     [selected]
   );
@@ -142,7 +169,7 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
   const manualResult = useMemo<TreasureGroupResult | null>(() => {
     const groups = selected
       .map(({ creature, quantity }) => {
-        const results = Array.from({ length: quantity }, (_, unit) => lookups[`${creature.name}|${unit}`]?.result)
+        const results = Array.from({ length: quantity }, (_, unit) => lookups[`${creatureKey(creature)}|${unit}`]?.result)
           .filter((r): r is NonNullable<typeof r> => !!r);
         const totalValue = Math.round(results.reduce((sum, r) => sum + r.totalValue, 0) * 10) / 10;
         return { creature, quantity, totalValue, results };
@@ -156,7 +183,7 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
     setLookupBusy(true);
     setLookupError(null);
     try {
-      const response = await treasureApiService.lookup(target.creature.name, values);
+      const response = await treasureApiService.lookup(target.creature.name, target.creature.bookId, values);
       setLookups((prev) => ({ ...prev, [target.key]: response }));
       setTyped('');
     } catch (err) {
@@ -220,7 +247,7 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
   const shown = manualMode ? manualResult : result;
 
   const addCreature = (creature: TreasureCreature) => {
-    const existing = selected.some((s) => s.creature.name === creature.name);
+    const existing = selected.some((s) => creatureKey(s.creature) === creatureKey(creature));
     if (!existing && selected.length >= MAX_CREATURES) {
       setError(`Limite de ${MAX_CREATURES} criaturas diferentes por sorteio.`);
       return;
@@ -228,7 +255,7 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
     setSelected((prev) =>
       existing
         ? prev.map((s) =>
-            s.creature.name === creature.name ? { ...s, quantity: Math.min(MAX_QUANTITY, s.quantity + 1) } : s
+            creatureKey(s.creature) === creatureKey(creature) ? { ...s, quantity: Math.min(MAX_QUANTITY, s.quantity + 1) } : s
           )
         : [...prev, { creature, quantity: 1 }]
     );
@@ -237,14 +264,14 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
     setResult(null);
   };
 
-  const setQuantity = (name: string, quantity: number) => {
+  const setQuantity = (key: string, quantity: number) => {
     const value = Math.max(1, Math.min(MAX_QUANTITY, Number.isFinite(quantity) ? Math.round(quantity) : 1));
-    setSelected((prev) => prev.map((s) => (s.creature.name === name ? { ...s, quantity: value } : s)));
+    setSelected((prev) => prev.map((s) => (creatureKey(s.creature) === key ? { ...s, quantity: value } : s)));
     setResult(null);
   };
 
-  const removeCreature = (name: string) => {
-    setSelected((prev) => prev.filter((s) => s.creature.name !== name));
+  const removeCreature = (key: string) => {
+    setSelected((prev) => prev.filter((s) => creatureKey(s.creature) !== key));
     setResult(null);
   };
 
@@ -291,9 +318,11 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
     try {
       // [DiceRoller] alteração 2/3: espera ao menos MIN_ROLL_MS para a animação aparecer.
       // Para remover, volte para:
-      // setResult(await treasureApiService.rollGroup(selected.map((s) => ({ creature: s.creature.name, quantity: s.quantity }))));
+      // setResult(await treasureApiService.rollGroup(selected.map((s) => ({ creature: s.creature.name, creatureBook: s.creature.bookId, quantity: s.quantity }))));
       const [rolled] = await Promise.all([
-        treasureApiService.rollGroup(selected.map((s) => ({ creature: s.creature.name, quantity: s.quantity }))),
+        treasureApiService.rollGroup(
+          selected.map((s) => ({ creature: s.creature.name, creatureBook: s.creature.bookId, quantity: s.quantity }))
+        ),
         new Promise((resolve) => setTimeout(resolve, MIN_ROLL_MS)),
       ]);
       setResult(rolled);
@@ -328,7 +357,7 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
                 Sorteio de Tesouro
               </h2>
               <span className="font-mono text-[11px] text-[#8B87A8] tracking-wider">
-                TABELAS 8-1 A 8-15 // TORMENTA20 - LIVRO BÁSICO
+                TABELAS 8-1 A 8-15 // LIVRO BÁSICO + ITENS E CRIATURAS DOS LIVROS LIBERADOS
               </span>
             </div>
           </div>
@@ -352,6 +381,66 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
               Criaturas
             </h3>
 
+            {/* Separadores: livro e ND */}
+            <div className="flex flex-wrap gap-2">
+              <label className="flex items-center gap-2 bg-[#181827] border border-[#34344E] focus-within:border-[#A259FF]/60 rounded-xl px-3 transition-colors">
+                <span className="material-symbols-outlined text-[16px] text-[#8B87A8]">menu_book</span>
+                <select
+                  value={bookFilter}
+                  onChange={(e) => {
+                    setBookFilter(e.target.value);
+                    setHighlight(0);
+                  }}
+                  disabled={loadingCreatures}
+                  aria-label="Filtrar criaturas por livro"
+                  className="bg-transparent py-2 pr-1 text-xs font-mono text-[#F0EEF8] outline-none cursor-pointer"
+                >
+                  <option value="" className="bg-[#13131F]">Todos os livros</option>
+                  {bookOptions.map(([id, title]) => (
+                    <option key={id} value={id} className="bg-[#13131F]">
+                      {title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex items-center gap-2 bg-[#181827] border border-[#34344E] focus-within:border-[#A259FF]/60 rounded-xl px-3 transition-colors">
+                <span className="material-symbols-outlined text-[16px] text-[#8B87A8]">swords</span>
+                <select
+                  value={ndFilter}
+                  onChange={(e) => {
+                    setNdFilter(e.target.value);
+                    setHighlight(0);
+                  }}
+                  disabled={loadingCreatures}
+                  aria-label="Filtrar criaturas por ND"
+                  className="bg-transparent py-2 pr-1 text-xs font-mono text-[#F0EEF8] outline-none cursor-pointer"
+                >
+                  <option value="" className="bg-[#13131F]">Todos os ND</option>
+                  {ndOptions.map((nd) => (
+                    <option key={nd} value={nd} className="bg-[#13131F]">
+                      ND {nd}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {(bookFilter || ndFilter) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBookFilter('');
+                    setNdFilter('');
+                    setHighlight(0);
+                  }}
+                  className="px-3 rounded-xl border border-[#34344E] text-xs font-mono text-[#8B87A8] hover:text-[#F0EEF8] hover:border-[#A259FF]/40 transition-colors cursor-pointer"
+                >
+                  Limpar filtros
+                </button>
+              )}
+              <span className="self-center ml-auto font-mono text-[10px] text-[#8B87A8]">
+                {filtered.length} de {creatures.length} criaturas
+              </span>
+            </div>
+
             <div className="relative">
               <div className="flex items-center gap-2 bg-[#181827] border border-[#34344E] focus-within:border-[#A259FF]/60 rounded-xl px-3 transition-colors">
                 <span className="material-symbols-outlined text-[18px] text-[#8B87A8]">search</span>
@@ -366,7 +455,7 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
                   onFocus={() => setDropdownOpen(true)}
                   onBlur={() => setDropdownOpen(false)}
                   onKeyDown={handleSearchKey}
-                  placeholder={loadingCreatures ? 'Carregando criaturas...' : 'Buscar criatura pelo nome'}
+                  placeholder={loadingCreatures ? 'Carregando criaturas...' : 'Buscar criatura pelo nome ou livro'}
                   disabled={loadingCreatures}
                   role="combobox"
                   aria-expanded={dropdownOpen}
@@ -396,28 +485,40 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
                   className="absolute left-0 right-0 top-full mt-1 max-h-64 overflow-y-auto custom-scrollbar bg-[#13131F] border border-[#A259FF]/30 rounded-xl shadow-2xl z-20 py-1"
                 >
                   {filtered.map((c, i) => (
-                    <li
-                      key={c.name}
-                      role="option"
-                      aria-selected={i === highlight}
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        addCreature(c);
-                      }}
-                      onMouseEnter={() => setHighlight(i)}
-                      className={`px-3 py-2 flex items-center justify-between gap-3 cursor-pointer text-sm ${
-                        i === highlight ? 'bg-[#A259FF]/15 text-[#F0EEF8]' : 'text-[#c9c5de]'
-                      }`}
-                    >
-                      <span className="truncate">{c.name}</span>
-                      <span className="flex items-center gap-2 flex-shrink-0 font-mono text-[10px]">
-                        <span className="text-[#8B87A8]">ND {c.nd}</span>
-                        <span className={`px-1.5 py-0.5 rounded border ${TYPE_STYLE[c.treasure]}`}>{c.treasure}</span>
-                      </span>
-                    </li>
+                    <React.Fragment key={creatureKey(c)}>
+                      {(i === 0 || filtered[i - 1].nd !== c.nd) && (
+                        <li
+                          role="presentation"
+                          className="sticky top-0 z-10 px-3 py-1 bg-[#1B1B2B] border-y border-[#34344E]/70 font-mono text-[10px] uppercase tracking-wider text-[#d8b9ff]"
+                        >
+                          ND {c.nd}
+                        </li>
+                      )}
+                      <li
+                        role="option"
+                        aria-selected={i === highlight}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          addCreature(c);
+                        }}
+                        onMouseEnter={() => setHighlight(i)}
+                        className={`px-3 py-2 flex items-center justify-between gap-3 cursor-pointer text-sm ${
+                          i === highlight ? 'bg-[#A259FF]/15 text-[#F0EEF8]' : 'text-[#c9c5de]'
+                        }`}
+                      >
+                        <span className="flex flex-col min-w-0">
+                          <span className="truncate">{c.name}</span>
+                          <span className="truncate font-mono text-[10px] text-[#8B87A8]">{shortBook(c)}</span>
+                        </span>
+                        <span className="flex items-center gap-2 flex-shrink-0 font-mono text-[10px]">
+                          <span className="text-[#8B87A8]">ND {c.nd}</span>
+                          <span className={`px-1.5 py-0.5 rounded border ${TYPE_STYLE[c.treasure]}`}>{c.treasure}</span>
+                        </span>
+                      </li>
+                    </React.Fragment>
                   ))}
                   {filtered.length === 0 && (
-                    <li className="px-3 py-2 text-xs text-[#8B87A8] font-mono">Nenhuma criatura encontrada.</li>
+                    <li className="px-3 py-2 text-xs text-[#8B87A8] font-mono">Nenhuma criatura encontrada com esses filtros.</li>
                   )}
                 </ul>
               )}
@@ -431,13 +532,13 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
               <ul className="flex flex-col gap-2">
                 {selected.map(({ creature, quantity }) => (
                   <li
-                    key={creature.name}
+                    key={creatureKey(creature)}
                     className="p-3 rounded-xl bg-[#181827]/70 border border-[#34344E] flex flex-wrap items-center justify-between gap-3"
                   >
                     <div className="flex flex-col min-w-0">
                       <span className="text-sm font-semibold text-[#F0EEF8] truncate">{creature.name}</span>
                       <span className="flex items-center gap-2 font-mono text-[10px] text-[#8B87A8]">
-                        ND {creature.nd} · p. {creature.page}
+                        ND {creature.nd} · {shortBook(creature)}, p. {creature.page}
                         <span className={`px-1.5 py-0.5 rounded border ${TYPE_STYLE[creature.treasure]}`}>
                           {creature.treasure}
                         </span>
@@ -447,7 +548,7 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
                       <div className="flex items-center rounded-lg border border-[#34344E] overflow-hidden">
                         <button
                           type="button"
-                          onClick={() => setQuantity(creature.name, quantity - 1)}
+                          onClick={() => setQuantity(creatureKey(creature), quantity - 1)}
                           className="w-8 h-8 flex items-center justify-center text-[#8B87A8] hover:text-[#F0EEF8] hover:bg-[#222236] cursor-pointer"
                           title="Menos uma"
                         >
@@ -458,13 +559,13 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
                           min={1}
                           max={MAX_QUANTITY}
                           value={quantity}
-                          onChange={(e) => setQuantity(creature.name, Number(e.target.value))}
+                          onChange={(e) => setQuantity(creatureKey(creature), Number(e.target.value))}
                           aria-label={`Quantidade de ${creature.name}`}
                           className="w-12 h-8 bg-[#13131F] text-center text-sm font-mono text-[#F0EEF8] outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
                         />
                         <button
                           type="button"
-                          onClick={() => setQuantity(creature.name, quantity + 1)}
+                          onClick={() => setQuantity(creatureKey(creature), quantity + 1)}
                           className="w-8 h-8 flex items-center justify-center text-[#8B87A8] hover:text-[#F0EEF8] hover:bg-[#222236] cursor-pointer"
                           title="Mais uma"
                         >
@@ -473,7 +574,7 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
                       </div>
                       <button
                         type="button"
-                        onClick={() => removeCreature(creature.name)}
+                        onClick={() => removeCreature(creatureKey(creature))}
                         className="w-8 h-8 rounded-lg flex items-center justify-center text-[#8B87A8] hover:text-red-300 hover:bg-red-500/10 cursor-pointer"
                         title="Remover criatura"
                       >
@@ -524,7 +625,7 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
                       {selected.map(({ creature, quantity }) => {
                         const per = rollsPerColumn(creature);
                         return (
-                          <li key={creature.name} className="flex flex-wrap gap-x-2">
+                          <li key={creatureKey(creature)} className="flex flex-wrap gap-x-2">
                             <span className="font-semibold text-[#F0EEF8]">
                               {creature.name} x{quantity}:
                             </span>
@@ -535,7 +636,7 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
                                 {per * quantity}x <b className="text-[#39D98A]">1d100</b> para Dinheiro e{' '}
                                 {per * quantity}x <b className="text-[#39D98A]">1d100</b> para Itens na Tabela 8-1 (ND{' '}
                                 {creature.nd}
-                                {per === 2 ? ', tesouro Dobro: 2 de cada por criatura' : ''})
+                                {per > 1 ? `, tesouro ${creature.treasure}: ${per} de cada por criatura` : ''})
                               </span>
                             )}
                           </li>
@@ -738,7 +839,7 @@ export const TreasureModal: React.FC<TreasureModalProps> = ({ isOpen, onClose })
               </div>
 
               {shown.groups.map((group) => (
-                <div key={group.creature.name} className="rounded-xl border border-[#34344E] bg-[#181827]/60 overflow-hidden">
+                <div key={creatureKey(group.creature)} className="rounded-xl border border-[#34344E] bg-[#181827]/60 overflow-hidden">
                   <div className="px-4 py-2.5 border-b border-[#34344E] flex items-center justify-between gap-3">
                     <span className="text-sm font-semibold text-[#F0EEF8] truncate">
                       {group.creature.name}{' '}

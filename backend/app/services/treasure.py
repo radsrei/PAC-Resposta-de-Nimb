@@ -1,11 +1,19 @@
 """
 Sorteio de tesouro pelas regras do Tormenta20 (Capítulo 8, "Tesouro em Combate"):
 
-- a criatura indica o tipo de tesouro: Nenhum, Padrão, Metade (dinheiro pela metade) ou Dobro (duas rolagens por coluna);
+- a criatura indica o tipo de tesouro: Nenhum, Padrão, Metade (dinheiro pela metade), Dobro (duas rolagens
+  por coluna) ou Triplo (três, em fichas de Deuses de Arton);
+- as criaturas podem vir de qualquer livro com banco pronto (Ameaças de Arton, Deuses de Arton...), mas só
+  as dos livros liberados ao usuário entram na busca; as tabelas de sorteio são sempre as do Livro Básico;
 - na Tabela 8-1, na linha do ND, rola-se d% na coluna Dinheiro e outro na coluna Itens;
 - cada resultado leva à tabela seguinte: riquezas (8-2), diverso (8-3), equipamento (1d6 para o tipo e 8-4),
   superior (8-5 por melhoria), poções (8-12) e mágico (1d6 para o tipo e 8-8 a 8-15);
-- "+%" soma 20 ao d% de riqueza ou poção; "2D" rola 2d6 para o tipo e o jogador escolhe uma das opções.
+- "+%" soma 20 ao d% de riqueza ou poção; "2D" rola 2d6 para o tipo e o jogador escolhe uma das opções;
+- itens dos suplementos liberados (Heróis de Arton: armas, armaduras e acessórios específicos; Ameaças de
+  Arton: armas e armaduras novas) entram nas tabelas que eles ampliam (regra da casa: os suplementos não
+  trazem d% para eles). Quando mais de um livro tem itens para a rolagem, um d% escolhe o livro, com chance
+  proporcional ao número de itens de cada um; depois rola-se o d% na tabela daquele livro. Itens
+  específicos de suplemento respeitam a categoria do item mágico (menor, médio, maior).
 
 Os dados vêm de `Dice` (sorteio do sistema) ou de `TypedDice` (resultados rolados na mesa): com `TypedDice`
 o sorteio é refeito com os valores já informados e para na primeira rolagem que falta (`RollNeeded`),
@@ -33,7 +41,9 @@ MATERIALS = re.compile(r"(\d)\)\s*([^,.]+)")
 PRICE = re.compile(r"T\$\s*([\d.]+)")
 COIN_VALUE = {"TC": 0.1, "T$": 1.0, "TO": 10.0}
 COIN_NAMES = {"TC": "tibares de cobre", "T$": "tibares de prata", "TO": "tibares de ouro"}
-TREASURE_TYPES = {"nenhum": "Nenhum", "padrao": "Padrão", "metade": "Metade", "dobro": "Dobro"}
+TREASURE_TYPES = {"nenhum": "Nenhum", "padrao": "Padrão", "metade": "Metade", "dobro": "Dobro", "triplo": "Triplo"}
+# d% por coluna da Tabela 8-1 em cada tipo de tesouro
+ROLLS_PER_COLUMN = {"Dobro": 2, "Triplo": 3}
 CATEGORY = {"menor": "menor", "média": "media", "médio": "media", "maior": "maior"}
 ENCHANTMENTS = {"menor": 1, "media": 2, "maior": 3}
 ACCESSORIES = {"menor": "acessorio_menor", "media": "acessorio_medio", "maior": "acessorio_maior"}
@@ -161,6 +171,11 @@ def _slot_purpose(what: str, slots: int, total: int, chosen: list[str], reason: 
     return text + (f". Role de novo: {reason}" if reason else "")
 
 
+def _shield(item: Reward) -> bool:
+    """Escudo pelo nome ("Escudo pesado") ou pelo grupo da tabela do suplemento ("Escudos": broquel, sagna)."""
+    return "escudo" in item.name.lower() or any(d.lower().startswith("grupo: escudo") for d in item.details)
+
+
 def _notes(raw: str) -> str:
     return " ".join(json.loads(raw or "[]"))
 
@@ -170,27 +185,69 @@ def _price(text: str) -> float | None:
     return float(match.group(1).replace(".", "")) if match else None
 
 
-class _Roller:
-    def __init__(self, conn: sqlite3.Connection, dice: Dice, half: bool):
-        self.conn, self.dice, self.half = conn, dice, half
-        self.labels = {role: value[0] for role, value in treasure_store.sources(conn).items()}
+def _short(title: str) -> str:
+    return title.removeprefix("Tormenta20 - ")
 
-    def _row(self, role: str, category: str, roll: int) -> sqlite3.Row:
+
+class _Roller:
+    def __init__(self, conn: sqlite3.Connection, dice: Dice, half: bool, base: str, books: list[str] | None = None):
+        self.conn, self.dice, self.half, self.base = conn, dice, half, base
+        self.books = None if books is None else set(books) | {base}
+        self.labels = {role: value[0] for role, value in treasure_store.sources(conn).items()}
+        self.extra: set[str] = set()  # suplementos que deram itens neste sorteio
+
+    def _pools(self, role: str, category: str, tier: str) -> list[sqlite3.Row]:
+        """Livros com itens para a rolagem (o Básico primeiro) e quantos itens cada um tem."""
+        rows = self.conn.execute(
+            "SELECT book_id, book_title, tier, COUNT(*) AS items, MIN(rowid) AS first FROM roll_tables "
+            "WHERE role = ? AND category = ? AND (tier = '' OR tier = ?) GROUP BY book_id, tier ORDER BY first",
+            (role, category, tier),
+        ).fetchall()
+        return [r for r in rows if self.books is None or r["book_id"] in self.books]
+
+    def _book(self, pools: list[sqlite3.Row], text: str) -> sqlite3.Row:
+        """d% para o livro do item, com faixas proporcionais ao número de itens de cada livro."""
+        total, count, high, spans = sum(p["items"] for p in pools), 0, 0, []
+        for n, pool in enumerate(pools):
+            count += pool["items"]
+            low = high + 1
+            high = 100 if n == len(pools) - 1 else max(low, round(100 * count / total))
+            spans.append((low, high, pool))
+        legend = "; ".join(f"{low:02d}-{high:02d}: {_short(p['book_title'])}" for low, high, p in spans)
+        roll = self.dice.d100(0, f"{text}: livro do item ({legend})")
+        low, high, pool = next(s for s in spans if s[0] <= roll <= s[1])
+        self.dice.note(f"{_short(pool['book_title'])} (d% {low:02d}-{high:02d})")
+        return pool
+
+    def _row(self, role: str, category: str, roll: int, book: str, tier: str) -> sqlite3.Row:
         row = self.conn.execute(
-            "SELECT * FROM roll_tables WHERE role = ? AND category = ? AND ? BETWEEN roll_min AND roll_max",
-            (role, category, roll),
+            "SELECT * FROM roll_tables WHERE role = ? AND category = ? AND book_id = ? AND tier = ? "
+            "AND ? BETWEEN roll_min AND roll_max",
+            (role, category, book, tier, roll),
         ).fetchone()
         if row is None:
             raise LookupError(f"Sem resultado para d% {roll} na tabela '{role}' ({category or 'geral'}).")
         return row
 
-    def pick(self, role: str, category: str = "", bonus: int = 0, purpose: str = "") -> tuple[sqlite3.Row, int, str]:
+    def pick(self, role: str, category: str = "", bonus: int = 0, purpose: str = "",
+             tier: str = "") -> tuple[sqlite3.Row, int, str]:
         text = self.labels.get(role, role) + (f", coluna {CATEGORY_NAMES[category]}" if category else "")
-        text += (f": {purpose}" if purpose else "") + (f" (o sistema soma +{bonus})" if bonus else "")
-        roll = self.dice.d100(bonus, text)
-        row = self._row(role, category, roll)
+        text += f": {purpose}" if purpose else ""
+        pools = self._pools(role, category, tier)
+        if not pools:
+            raise LookupError(f"Nenhuma tabela liberada para '{role}' ({category or 'geral'}).")
+        pool = self._book(pools, text) if len(pools) > 1 else pools[0]
+        if pool["book_id"] != self.base:
+            text = f"{_short(pool['book_title'])}, {pool_label(self.conn, role, category, pool)}" + (
+                f": {purpose}" if purpose else "")
+        roll = self.dice.d100(bonus, text + (f" (o sistema soma +{bonus})" if bonus else ""))
+        row = self._row(role, category, roll, pool["book_id"], pool["tier"])
         self.dice.note(f"{row['result']} (d% {_span(row)})")
-        return row, roll, f"{row['label']}, p. {row['page']}"
+        source = f"{row['label']}, p. {row['page']}"
+        if row["book_id"] != self.base:
+            self.extra.add(_short(row["book_title"]))
+            source = f"{_short(row['book_title'])}, {source}"
+        return row, roll, source
 
     def _type(self, choose: bool, faces: dict[range, str], purpose: str) -> list[str]:
         legend = ", ".join(f"{s.start}-{s.stop - 1}: {CATEGORY_NAMES[k]}" if len(s) > 1 else f"{s.start}: {CATEGORY_NAMES[k]}"
@@ -235,7 +292,8 @@ class _Roller:
     def base_item(self, kind: str) -> Reward:
         row, roll, source = self.pick("equipamento", kind, purpose="item base")
         label = {"arma": "arma", "armadura": "armadura ou escudo", "esoterico": "esotérico"}[kind]
-        return Reward("equipamento", row["result"], [f"tipo: {label}", f"d% {roll}"], sources=[source])
+        details = [f"tipo: {label}", f"d% {roll}"] + ([f"grupo: {row['detail']}"] if row["detail"] else [])
+        return Reward("equipamento", row["result"], details, sources=[source])
 
     def _options(self, kinds: list[str], build) -> Reward:
         items = [build(kind) for kind in kinds]
@@ -304,7 +362,7 @@ class _Roller:
                 "encanto", slots, ENCHANTMENTS[category], chosen, reason))
             name, notes = row["result"], _notes(row["notes"])
             if "específic" in name.lower():
-                special, special_roll, special_source = self.pick(specific, purpose="item específico")
+                special, special_roll, special_source = self.pick(specific, purpose="item específico", tier=category)
                 return Reward("magico", special["result"],
                               [f"d% {roll}: item específico", f"d% {special_roll}", f"preço {special['price']}"],
                               _price(special["price"]), sources=sorted({source, special_source}))
@@ -316,7 +374,7 @@ class _Roller:
                 reason = f"{name} (d% {_span(row)}) conta como dois encantos e não vale em item menor"
             elif double and slots < 2:
                 reason = f"{name} (d% {_span(row)}) conta como dois encantos e só resta 1"
-            elif "Apenas escudos" in notes and "escudo" not in base.name.lower():
+            elif "Apenas escudos" in notes and not _shield(base):
                 reason = f"{name} (d% {_span(row)}) é apenas para escudos"
             else:
                 reason = ""
@@ -367,28 +425,51 @@ class _Roller:
         return [Reward("outro", text, ["resultado sem regra automática: resolva com o mestre"])]
 
 
+def pool_label(conn: sqlite3.Connection, role: str, category: str, pool: sqlite3.Row) -> str:
+    """Rótulo da tabela de um suplemento (ex.: "Tabela 3-8: Armas Específicas"), com a categoria do item."""
+    label = conn.execute("SELECT label FROM roll_tables WHERE role = ? AND category = ? AND book_id = ? AND tier = ?",
+                         (role, category, pool["book_id"], pool["tier"])).fetchone()[0]
+    return label + (f", categoria {CATEGORY_NAMES[pool['tier']]}" if pool["tier"] else "")
+
+
 def _value(reward: Reward) -> float:
     if reward.options:
         return 0.0
     return reward.value or 0.0
 
 
-def find_creature(book_id: str, name: str) -> dict:
+def _creature_rows(conn: sqlite3.Connection, books: list[str] | None) -> list[dict]:
+    """Criaturas dos livros pedidos (None = todos), na ordem dos livros: o livro das tabelas primeiro."""
+    rows = [dict(r) for r in conn.execute("SELECT * FROM creatures ORDER BY rowid")]
+    if books is None:
+        return rows
+    allowed = set(books)
+    return [r for r in rows if r["book_id"] in allowed]
+
+
+def find_creature(book_id: str, name: str, books: list[str] | None = None, creature_book: str | None = None) -> dict:
+    """
+    Criatura pelo nome, entre as dos livros liberados. Com `creature_book`, só as daquele livro
+    (o mesmo nome pode existir em mais de um livro); sem ele, vale o primeiro livro que tiver.
+    """
     query = treasure_store.normalize(name)
     with closing(treasure_store.connect(book_id)) as conn:
-        rows = [dict(r) for r in conn.execute("SELECT * FROM creatures")]
+        rows = _creature_rows(conn, books)
+    if creature_book:
+        rows = [r for r in rows if r["book_id"] == creature_book]
     exact = [r for r in rows if r["search"] == query]
     partial = [r for r in rows if query in r["search"]]
     found = exact or sorted(partial, key=lambda r: len(r["search"]))
     if not found:
-        raise LookupError(f"Criatura '{name}' não encontrada no livro.")
+        raise LookupError(f"Criatura '{name}' não encontrada nos livros liberados.")
     return found[0]
 
 
-def search_creatures(book_id: str, text: str, limit: int = 20) -> list[dict]:
+def search_creatures(book_id: str, text: str, limit: int = 20, books: list[str] | None = None) -> list[dict]:
     query = treasure_store.normalize(text) if text.strip() else ""
     with closing(treasure_store.connect(book_id)) as conn:
-        rows = [dict(r) for r in conn.execute("SELECT * FROM creatures ORDER BY nd_value, name")]
+        rows = _creature_rows(conn, books)
+    rows.sort(key=lambda r: (r["nd_value"], r["name"], r["book_id"]))
     return [r for r in rows if query in r["search"]][:limit]
 
 
@@ -398,13 +479,14 @@ def nd_levels(book_id: str) -> list[str]:
 
 
 def roll_treasure(book_id: str, creature: str | None = None, nd: str | None = None,
-                  treasure_type: str | None = None, dice: Dice | None = None) -> TreasureResult:
+                  treasure_type: str | None = None, dice: Dice | None = None,
+                  books: list[str] | None = None, creature_book: str | None = None) -> TreasureResult:
     """
     Sorteia o tesouro de uma criatura (pelo nome) ou de um ND, com o tipo da ficha ou o informado.
     Com `TypedDice`, levanta `RollNeeded` na primeira rolagem que ainda não foi informada.
     """
     dice = dice or Dice()
-    found = find_creature(book_id, creature) if creature else None
+    found = find_creature(book_id, creature, books, creature_book) if creature else None
     nd = (nd or (found["nd"] if found else "")).strip()
     if not nd:
         raise ValueError("Informe a criatura ou o ND.")
@@ -429,19 +511,22 @@ def roll_treasure(book_id: str, creature: str | None = None, nd: str | None = No
             if not special:
                 notes.append("Tesouro Nenhum: a criatura não traz tesouro.")
             return TreasureResult(book_id, nd, kind, found, [], 0.0, notes)
-        roller = _Roller(conn, dice, half=kind == "Metade")
+        roller = _Roller(conn, dice, half=kind == "Metade", base=book_id, books=books)
         table = treasure_store.sources(conn)["nd"][0]
         rolls = []
         for column, resolve in (("dinheiro", roller.money), ("itens", roller.items)):
-            times = 2 if kind == "Dobro" else 1
+            times = ROLLS_PER_COLUMN.get(kind, 1)
             for n in range(times):
                 purpose = f"{table}, ND {nd}, coluna {'Dinheiro' if column == 'dinheiro' else 'Itens'}"
-                roll = dice.d100(0, purpose + (f" ({n + 1}ª de 2, tesouro Dobro)" if times > 1 else ""))
+                roll = dice.d100(0, purpose + (f" ({n + 1}ª de {times}, tesouro {kind})" if times > 1 else ""))
                 row = conn.execute(
                     "SELECT result, page FROM treasure_nd WHERE nd = ? AND kind = ? AND ? BETWEEN roll_min AND roll_max",
                     (nd, column, roll),
                 ).fetchone()
                 dice.note(row["result"])
                 rolls.append(ColumnRoll(column, roll, row["result"], resolve(row["result"]), f"{table}, p. {row['page']}"))
+    if roller.extra:
+        notes.append("Itens de suplemento no sorteio (" + ", ".join(sorted(roller.extra)) + "): regra da casa, já que "
+                     "os suplementos não trazem d% para eles; o livro do item é sorteado pelo número de itens de cada um.")
     total = sum(_value(r) for c in rolls for r in c.rewards)
     return TreasureResult(book_id, nd, kind, found, rolls, round(total, 1), notes)

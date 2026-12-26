@@ -17,6 +17,7 @@
     {"role": "decor",       "font": "^Tormenta20",            "size": [28, 999]},
     {"role": "drop",        "font": "^Tormenta20",            "size": [17.5, 20.5]},
     {"role": "drop",        "font": "^Tormenta20-Regular-SC"},
+    {"role": "text",        "font": "^Tormenta20-Regular$",   "size": [13.5, 16.5], "zone": "body", "hoist": true, "pattern": "^ND\\s"},
     {"role": "heading",     "font": "^Tormenta20-Regular$",   "size": [25.5, 27.5], "zone": "body", "level": 1, "kind": "secao"},
     {"role": "heading",     "font": "^Tormenta20-Regular$",   "size": [20.5, 23.5], "zone": "body", "level": 2, "kind": "secao"},
     {"role": "heading",     "font": "^Tormenta20-Regular$",   "size": [15.75, 16.5], "zone": "body", "level": 3, "kind": "entrada"},

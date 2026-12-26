@@ -12,6 +12,7 @@ Linha de comando do construtor (rode dentro de `backend/`):
 """
 
 import argparse
+import hashlib
 import sys
 import time
 from pathlib import Path
@@ -154,8 +155,13 @@ def _up_to_date(book_id: str, pdf: Path) -> bool:
     manifest = book_catalog.vector_manifest(book_id)
     if manifest is None or manifest.get("source_sha256") != fingerprint_pdf(pdf.read_bytes()).sha256:
         return False
+    built = manifest.get("profile") or {}
     profile = find_profile(book_id)
-    return (manifest.get("profile") or {}).get("source") == (profile.name if profile else "auto")
+    if profile is None:
+        return built.get("source") == "auto"
+    # Bancos de versões antigas não guardam o hash do perfil: vale só o nome
+    digest = built.get("sha256")
+    return built.get("source") == profile.name and digest in (None, hashlib.sha256(profile.read_bytes()).hexdigest())
 
 
 def cmd_build_all(args) -> int:

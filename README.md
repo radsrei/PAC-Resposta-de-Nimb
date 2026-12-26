@@ -294,3 +294,4 @@ bw status | jq -r .status               # esperado: unlocked
 Rafael dos Santos Pereira — Engenharia de Software, Católica SC.
 
 <!-- ======================== FIM DO README PROPOSTO ======================== -->
+

@@ -104,7 +104,7 @@ def test_capitular_e_numero_de_capitulo_nao_viram_titulo():
     class Profile:
         margin, side_margin, drop_unmatched_margin = 0.08, 0.0, False
 
-        def rule_for(self, font, size, zone):
+        def rule_for(self, font, size, zone, text=""):
             return rule
 
     reader = extract._PageReader(Page(), Profile(), {})

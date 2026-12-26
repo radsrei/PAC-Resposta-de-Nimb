@@ -23,7 +23,8 @@ router = APIRouter(prefix="/api/tesouro", tags=["tesouro"])
 
 @router.post("/sortear", response_model=TreasureRollOut)
 def roll(payload: TreasureRollPayload, user: CurrentUser = Depends(require_user)):
-    return treasure_controller.roll(user["email"], payload.book_id, payload.creature, payload.nd, payload.treasure_type)
+    return treasure_controller.roll(user["email"], payload.book_id, payload.creature, payload.nd, payload.treasure_type,
+                                    payload.creature_book)
 
 
 @router.post("/sortear-grupo", response_model=TreasureGroupOut)
@@ -35,12 +36,12 @@ def roll_group(payload: TreasureGroupPayload, user: CurrentUser = Depends(requir
 @router.post("/consultar", response_model=TreasureLookupOut)
 def lookup(payload: TreasureLookupPayload, user: CurrentUser = Depends(require_user)):
     return treasure_controller.lookup(user["email"], payload.book_id, payload.creature, payload.treasure_type,
-                                      payload.values)
+                                      payload.values, payload.creature_book)
 
 
 @router.get("/criaturas", response_model=list[CreatureOut])
 def creatures(q: str = Query("", max_length=120), book_id: str | None = Query(None, alias="bookId", max_length=64),
-              limit: int = Query(20, ge=1, le=200), user: CurrentUser = Depends(require_user)):
+              limit: int = Query(20, ge=1, le=1000), user: CurrentUser = Depends(require_user)):
     return treasure_controller.creatures(user["email"], book_id, q, limit)
 
 

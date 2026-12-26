@@ -1,5 +1,6 @@
 """Perfil tipográfico do livro: o papel de cada fonte na página (título, rodapé, marca d'água...)."""
 
+import hashlib
 import json
 import re
 from collections import Counter
@@ -28,11 +29,14 @@ class FontRule:
     # Títulos que o PDF grava no fim da página (títulos decorativos grandes): a linha
     # sobe para antes da primeira linha abaixo dela, na mesma faixa horizontal
     hoist: bool = False
+    # Regex opcional sobre o texto do trecho (ex.: "^ND\\s" separa o ND do nome com a mesma fonte)
+    pattern: str = ""
 
-    def matches(self, font: str, size: float, zone: str) -> bool:
+    def matches(self, font: str, size: float, zone: str, text: str = "") -> bool:
         return (self.size[0] <= size <= self.size[1]
                 and self.zone in ("any", zone)
-                and re.search(self.font, font) is not None)
+                and re.search(self.font, font) is not None
+                and (not self.pattern or re.search(self.pattern, text.strip()) is not None))
 
 
 @dataclass(frozen=True)
@@ -62,9 +66,11 @@ class Profile:
     source: str = "auto"
     # Outras combinações de fonte e tamanho que também contam como texto corrido
     extra_body: list[tuple[str, tuple[float, float]]] = field(default_factory=list)
+    # SHA-256 do arquivo do perfil: o build-all refaz o livro quando o perfil muda
+    digest: str = ""
 
-    def rule_for(self, font: str, size: float, zone: str) -> FontRule | None:
-        return next((r for r in self.rules if r.matches(font, size, zone)), None)
+    def rule_for(self, font: str, size: float, zone: str, text: str = "") -> FontRule | None:
+        return next((r for r in self.rules if r.matches(font, size, zone, text)), None)
 
     def is_body(self, font: str, size: float) -> bool:
         return any(lo <= size <= hi and re.search(pattern, font) is not None
@@ -74,7 +80,7 @@ class Profile:
         return next((k.kind for k in self.kinds if k.matches(title, text, chapter)), "geral")
 
     def describe(self) -> dict[str, Any]:
-        return {"name": self.name, "source": self.source}
+        return {"name": self.name, "source": self.source, **({"sha256": self.digest} if self.digest else {})}
 
 
 def _rule(raw: dict[str, Any]) -> FontRule:
@@ -85,7 +91,8 @@ def _rule(raw: dict[str, Any]) -> FontRule:
 
 
 def load_profile(path: Path) -> Profile:
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    content = path.read_bytes()
+    raw = json.loads(content.decode("utf-8"))
     # "body" aceita um objeto {"font", "size"} ou uma lista deles (várias faixas de texto corrido)
     body = raw["body"] if isinstance(raw["body"], list) else [raw["body"]]
     return Profile(
@@ -101,6 +108,7 @@ def load_profile(path: Path) -> Profile:
         title_suffix=raw.get("title_suffix"),
         kinds=[KindRule(**k) for k in raw.get("kinds", [])],
         source=str(path.name),
+        digest=hashlib.sha256(content).hexdigest(),
     )
 
 

@@ -126,16 +126,27 @@ def _glue(parts: list[str]) -> str:
 
 def _hoisted(lines: list[_Line]) -> list[_Line]:
     """
-    Sobe as linhas marcadas com `hoist` para antes da linha comum mais próxima abaixo
-    delas, na mesma faixa horizontal. Títulos decorativos grandes costumam
-    vir no fim do conteúdo da página, depois do texto que eles abrem.
+    Sobe as linhas marcadas com `hoist`, que o PDF grava fora de ordem:
+
+    - se há um título na mesma altura e à esquerda (ex.: "ND 3" ao lado do nome da
+      criatura), a linha vai logo depois dele;
+    - senão, vai para antes da linha comum mais próxima abaixo dela, na mesma faixa
+      horizontal (títulos decorativos grandes vêm no fim da página, depois do texto
+      que eles abrem).
     """
     lifted = [line for line in lines if line.hoist]
     if not lifted:
         return lines
     result = [line for line in lines if not line.hoist]
     for line in lifted:
-        x0, _, x1, y1 = line.bbox
+        x0, y0, x1, y1 = line.bbox
+        # só texto (o "ND 3"): um título com hoist ao lado de outro título é de outra coluna
+        beside = [(other.bbox[2], i) for i, other in enumerate(result)
+                  if line.rule is None and other.rule is not None
+                  and other.bbox[1] < y1 and other.bbox[3] > y0 and other.bbox[2] <= x0 + 2]
+        if beside:
+            result.insert(max(beside)[1] + 1, line)
+            continue
         below = [(other.bbox[1], i) for i, other in enumerate(result)
                  if not other.hoist and other.bbox[1] >= y1 - 2 and other.bbox[0] < x1 and other.bbox[2] > x0]
         result.insert(min(below)[1] if below else len(result), line)
@@ -154,7 +165,7 @@ class _PageReader:
             return None
         rect = self.page.rect
         zone = _zone(span["bbox"], rect.height, self.profile.margin, rect.width, self.profile.side_margin)
-        rule = self.profile.rule_for(span["font"], span["size"], zone)
+        rule = self.profile.rule_for(span["font"], span["size"], zone, text)
         role = rule.role if rule else None
         if role == "heading" and rule.hoist and (len(text.strip()) == 1 or text.strip().isdigit()):
             role = "decor"  # título decorativo de uma letra (capitular) ou só número (abertura de capítulo)
@@ -284,6 +295,11 @@ def _add(elements: list[Element], line: _Line, page: int, chapter: str, previous
         last.page_end = page
         if last.bold and line.bold:
             last.cells = last.cells + line.cells
+        elif (len(last.cells) == 1 and len(line.cells) == 1 and line.text[:1].islower()
+              and abs(last.cells[0][0] - line.cells[0][0]) <= INDENT):
+            # nome de tabela em duas linhas ("Ampulheta da" / "harmonia temporal"): a célula leva o texto todo
+            x0, x1, cell = last.cells[0]
+            last.cells = [(x0, max(x1, line.cells[0][1]), _join(cell, line.text))]
     else:
         elements.append(Element("text", line.text, chapter, page, page, body=line.body, row=row,
                                 bold=line.bold, cells=line.cells))

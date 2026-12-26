@@ -204,14 +204,19 @@ export interface ChatSessionDetail extends ChatSession {
 // ---------------------------------------------------------------------------
 // Sorteio de tesouro (backend: /api/tesouro)
 // ---------------------------------------------------------------------------
-export type TreasureType = 'Nenhum' | 'Padrão' | 'Metade' | 'Dobro';
+export type TreasureType = 'Nenhum' | 'Padrão' | 'Metade' | 'Dobro' | 'Triplo';
 
 export interface TreasureCreature {
   name: string;
   nd: string;
+  /** ND em número (1/4 = 0.25), para ordenar. */
+  ndValue: number;
   treasure: TreasureType;
   treasureNote: string;
   page: string;
+  /** Livro da ficha (Livro Básico, Ameaças de Arton, Deuses de Arton...). */
+  bookId: string;
+  bookTitle: string;
 }
 
 export interface TreasureReward {
@@ -245,6 +250,8 @@ export interface TreasureRollResult {
 
 export interface TreasureGroupItem {
   creature: string;
+  /** Livro da criatura: o mesmo nome pode existir em mais de um livro. */
+  creatureBook?: string;
   quantity: number;
 }
 
